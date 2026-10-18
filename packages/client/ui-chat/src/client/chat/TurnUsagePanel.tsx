@@ -5,12 +5,15 @@ import { IconDatabaseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitive
 import type { TurnTokenUsage } from '../contract/chat-nodes.ts'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import { formatCacheHitPercent, formatExactTokens, formatTokens } from './token-format.ts'
+import { formatRunDuration } from './message-chrome.ts'
 import { MEASURE_STYLE, useStatDialog } from './stat-dialog.ts'
 import css from './TurnUsagePanel.module.css'
 import dialogCss from './stat-dialog.module.css'
 
 export interface TurnUsagePanelProps {
   usage: TurnTokenUsage
+  durationMs: number | undefined
+  detailed: boolean
   /** The owning view's locale seat, passed down as a plain prop. */
   t: ChatViewSlotProps['t']
 }
@@ -24,11 +27,11 @@ function formatExactCount(value: number, t: ChatViewSlotProps['t']): string {
 }
 
 /**
- * Turn-usage IconActions pill with a click-open Turn-usage details dialog.
+ * Compact per-Turn summary, with a details dialog in detailed mode.
  * @param props - Turn usage buckets and locale seat.
- * @returns The trigger and, while open, its portaled dialog anchored above the trigger.
+ * @returns The summary and, in detailed mode, its trigger and portaled dialog.
  */
-export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
+export function TurnUsagePanel({ usage, durationMs, detailed, t }: TurnUsagePanelProps) {
   const { open, setOpen, rootRef, panelRef, pos } = useStatDialog()
 
   const cacheHit = usage.cacheReadTokens === undefined
@@ -36,20 +39,33 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
     : formatCacheHitPercent(usage.cacheReadTokens, usage.totalTokens - usage.outputTokens, 1)
   const total = formatCompactCount(usage.totalTokens, t)
   const routes = usage.routes?.map(route => `${route.provider}/${route.model}`).join(', ') ?? ''
+  const duration = durationMs === undefined
+    ? undefined
+    : formatRunDuration(durationMs, t).map(part => part.text).join('')
+  const summary = [duration, routes || undefined, total].filter((part): part is string => part !== undefined).join(' · ')
 
   return (
     <span ref={rootRef} className={css.root}>
-      <button
-        type="button"
-        className={css.trigger}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => { setOpen(!open) }}
-      >
-        <IconDatabaseOutlineRegular />
-        <span className={css.label}>{t('message.turnUsage.consumed', { total })}</span>
-      </button>
-      {open && createPortal(
+      {detailed
+        ? (
+          <button
+            type="button"
+            className={css.trigger}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onClick={() => { setOpen(!open) }}
+          >
+            <IconDatabaseOutlineRegular />
+            <span className={`${css.label} ${css.summaryLabel}`}>{summary}</span>
+          </button>
+        )
+        : (
+          <span className={`${css.trigger} ${css.summary}`}>
+            <IconDatabaseOutlineRegular />
+            <span className={css.summaryLabel}>{summary}</span>
+          </span>
+        )}
+      {detailed && open && createPortal(
         <div
           ref={panelRef}
           className={dialogCss.panel}

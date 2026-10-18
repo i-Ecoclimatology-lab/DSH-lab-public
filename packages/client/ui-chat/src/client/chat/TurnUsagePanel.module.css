@@ -40,14 +40,24 @@
   text-overflow: ellipsis;
 }
 
+.summaryLabel {
+  max-width: 44vw;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.summary {
+  cursor: default;
+}
+
 .trigger svg {
   width: calc(15px + var(--dsh-content-font-delta, 0px));
   height: calc(15px + var(--dsh-content-font-delta, 0px));
   flex: none;
 }
 
-.trigger:hover,
-.trigger[aria-expanded='true'] {
+button.trigger:hover,
+button.trigger[aria-expanded='true'] {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-tertiary);
 }
@@ -57,14 +67,18 @@
    label-padding rebate no longer applies, so the pair keeps the row's plain
    8px rhythm. The dialogs keep the words. */
 @media (max-width: 480px) {
-  .trigger {
+  .trigger:not(.summary) {
     justify-content: center;
     width: calc(28px + var(--dsh-content-font-delta, 0px));
     padding: 6px;
   }
 
-  .trigger .label {
+  .trigger:not(.summary) .label:not(.summaryLabel) {
     display: none;
+  }
+
+  .summaryLabel {
+    max-width: 52vw;
   }
 
   .root + .root {

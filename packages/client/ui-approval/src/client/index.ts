@@ -7,10 +7,12 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PendingInteractionPublisher } from '@deepseek-ai/dsh-client-ui-session/client'
 import type { TypertClientEventListener } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { ApprovalPanel } from './ApprovalPanel.tsx'
 import { PendingApproval } from './contract/slots.ts'
 import { en, zh } from './locales.ts'
+import { installNotificationSoundUnlock, playNotificationSound, type NotificationSoundKind } from './notification-sound.ts'
 
 export type {
   ApprovalComposerProps,
@@ -21,8 +23,18 @@ export type {
 } from './contract/slots.ts'
 export type { ApprovalKey } from './locales.ts'
 
+export interface NotificationSoundService {
+  play(kind: NotificationSoundKind, enabled?: boolean): void
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    notificationSounds: NotificationSoundService
+  }
+}
+
 /** Required services: Agent scopes, Remote Events, Session UI, Slot registry, and copy. */
-export const inject = ['sessions', 'remote', 'uiSession', 'slots', 'locale']
+export const inject = ['sessions', 'remote', 'uiSession', 'slots', 'locale', 'configForms']
 
 const NS = 'approval'
 
@@ -42,6 +54,8 @@ async function answerApproval(
 ): Promise<ClientApprovalOutcome> {
   const sessionId = ctx.sessions.scopeOf(owner)
   if (sessionId === undefined) return next()
+  const settings = ctx.configForms.get<{ notificationSounds?: boolean }>('ui-chat')
+  ctx.notificationSounds.play('approval', settings.getSnapshot().value?.notificationSounds !== false)
   const pending = new PendingApproval(sessionId, {
     toolName: request.toolName,
     ...(request.callId === undefined
@@ -76,6 +90,8 @@ async function answerApproval(
  */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-approval: dictionaries')
+  ctx.provide('notificationSounds', { play: playNotificationSound })
+  ctx.effect(() => installNotificationSoundUnlock(), 'ui-approval: notification sound unlock')
   ctx.inject(['shortcuts'], (scope) => {
     const t = ctx.locale.bind(NS)
     scope.effect(() => scope.shortcuts.registerFixed({

@@ -11,6 +11,12 @@ import { PendingApproval } from '../src/client/contract/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
+const playSound = vi.hoisted(() => vi.fn())
+vi.mock('../src/client/notification-sound.ts', () => ({
+  installNotificationSoundUnlock: vi.fn(() => () => {}),
+  playNotificationSound: playSound,
+}))
+
 type ApprovalListener = (
   this: Context,
   request: {
@@ -86,6 +92,9 @@ async function setupPlugin(): Promise<PluginBench> {
   ctx.provide('locale', {
     register: vi.fn(() => disposeLocale),
     resolveText: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
+  } as never)
+  ctx.provide('configForms', {
+    get: () => ({ getSnapshot: () => ({ value: { notificationSounds: true } }) }),
   } as never)
 
   const fiber = ctx.plugin({ apply })
@@ -226,6 +235,7 @@ describe('approval Remote Event consumer', () => {
       displayReason: { en: 'Display reason', zh: '展示原因' },
       signal: controller.signal,
     }, next)
+    expect(playSound).toHaveBeenCalledWith('approval', true)
     const pending = bench.pending.getSnapshot()[0]!
     const { options, component } = bench.registration()
 
@@ -499,7 +509,7 @@ describe('ApprovalPanel', () => {
 
 describe('package entries', () => {
   it('declares its service edges and keeps the Host half inert', () => {
-    expect(inject).toEqual(['sessions', 'remote', 'uiSession', 'slots', 'locale'])
+    expect(inject).toEqual(['sessions', 'remote', 'uiSession', 'slots', 'locale', 'configForms'])
     expect(() => { nodeApply() }).not.toThrow()
   })
 })

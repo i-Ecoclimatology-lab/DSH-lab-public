@@ -16,6 +16,7 @@ import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 // Type-only service and declaration merges used by the apply world.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-approval/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -47,6 +48,8 @@ import { PerformanceUsagePolicy } from './performance-usage.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
+import { NotificationSoundPolicy } from './notification-sound.ts'
+import { NotificationSoundsRow, type NotificationSoundsRowInjected } from './settings/NotificationSoundsRow.tsx'
 
 /** Bind group and header visibility to the viewport of one flow render. */
 export const CHAT_FLOW_INJECT: ChatFlowInjected = {
@@ -74,7 +77,7 @@ export const CHAT_NODE_INJECT: ChatNodeInjected = {
 /** Services required by the Chat target and its presentation registrations. */
 export const inject = [
   'slots', 'sessions', 'uiWorkspace', 'uiSession', 'uiConversation', 'locale',
-  'configForms', 'remote', 'remote.session', 'sidebarRight',
+  'configForms', 'notificationSounds', 'remote', 'remote.session', 'sidebarRight',
 ]
 
 /**
@@ -104,6 +107,9 @@ export function apply(ctx: Context): void {
           const { change } = binding.eventSource.getSnapshot()
           if (change.kind !== 'append') return
           for (const { event } of change.entries) {
+            if (event.type === 'turn/end') {
+              ctx.notificationSounds.play('complete', notificationSound.enabled.getSnapshot())
+            }
             if (event.type !== 'turn/end' || event.data.reason.kind !== 'error') continue
             const { code } = event.data.reason.error
             if (quotaNoticeHolds.size > 0 || (code !== 'QUOTA' && code !== 'ACCOUNT_QUOTA')) continue
@@ -137,6 +143,8 @@ export function apply(ctx: Context): void {
   const chatStore = createChatStore()
   const chatScrollPositions = new Map<SessionId, ChatScrollPosition>()
   const chatSettings = ctx.configForms.get<ChatSettings>(CHAT_SETTINGS_NAMESPACE)
+  const notificationSound = new NotificationSoundPolicy(chatSettings)
+  ctx.effect(() => () => { notificationSound.dispose() }, 'ui-chat: notification sound preference')
   const linkOpening = createSnapshotStore(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING)
   ctx.effect(() => chatSettings.subscribe(() => {
     const accepted = chatSettings.getSnapshot().value?.linkOpening
@@ -185,6 +193,17 @@ export function apply(ctx: Context): void {
       setPerformanceUsage: (mode) => { performancePolicy.setMode(mode) },
     }),
   }, PerformanceUsageRow))
+
+  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item',
+    id: 'notification-sounds',
+    order: 31,
+    locale: NS,
+    inject: (): NotificationSoundsRowInjected => ({
+      hooks: { notificationSounds: notificationSound.enabled },
+      setNotificationSounds: (enabled) => { notificationSound.setEnabled(enabled) },
+    }),
+  }, NotificationSoundsRow))
 
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item',

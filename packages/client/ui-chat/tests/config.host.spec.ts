@@ -14,9 +14,9 @@ describe('ui-chat Host settings', () => {
     const configuration = await liveConfig(ctx, { Config, apply })
     const { fiber } = configuration
 
-    expect(plainConfig(configuration.fiber.config)).toEqual({ performanceUsage: 'detailed', linkOpening: 'sidebar', collapseTiming: 'completion' })
+    expect(plainConfig(configuration.fiber.config)).toEqual({ transcriptView: undefined, performanceUsage: 'detailed', linkOpening: 'sidebar', collapseTiming: 'completion', notificationSounds: true })
     await configuration.update({ transcriptView: 'normal' })
-    expect(plainConfig(configuration.fiber.config)).toEqual({ transcriptView: 'normal', performanceUsage: 'detailed', linkOpening: 'sidebar', collapseTiming: 'completion' })
+    expect(plainConfig(configuration.fiber.config)).toEqual({ transcriptView: 'normal', performanceUsage: 'detailed', linkOpening: 'sidebar', collapseTiming: 'completion', notificationSounds: true })
     for (const mode of ['expanded', 'compact', 'standard', 'detailed', 'verbose']) {
       await configuration.update({ transcriptView: mode })
       expect(plainConfig(configuration.fiber.config)).toMatchObject({ transcriptView: mode })
@@ -31,6 +31,9 @@ describe('ui-chat Host settings', () => {
     await configuration.update({ linkOpening: 'new-tab' })
     expect(plainConfig(configuration.fiber.config)).toMatchObject({ linkOpening: 'new-tab' })
     await expect(configuration.update({ linkOpening: 'popup' })).rejects.toThrow()
+    await configuration.update({ notificationSounds: false })
+    expect(plainConfig(configuration.fiber.config)).toMatchObject({ notificationSounds: false })
+    await expect(configuration.update({ notificationSounds: 'loud' })).rejects.toThrow()
 
     await fiber.dispose()
   })

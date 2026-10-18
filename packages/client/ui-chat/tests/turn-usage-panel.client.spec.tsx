@@ -23,10 +23,10 @@ describe('TurnUsagePanel', () => {
       totalTokens: 15_800,
       routes: [{ provider: 'deepseek', model: 'deepseek-chat' }],
     }
-    const view = render(<TurnUsagePanel usage={usage} t={t} />)
+    const view = render(<TurnUsagePanel usage={usage} durationMs={65_000} detailed t={t} />)
 
     const trigger = view.getByRole('button')
-    expect(trigger.textContent).toBe('Usage 15.8K tok')
+    expect(trigger.textContent).toBe('1m 5s · deepseek/deepseek-chat · 15.8K tok')
     expect(trigger.querySelector('svg')).not.toBeNull()
     expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
@@ -56,10 +56,10 @@ describe('TurnUsagePanel', () => {
       outputTokens: 30,
       totalTokens: 150,
     }
-    const view = render(<TurnUsagePanel usage={usage} t={t} />)
+    const view = render(<TurnUsagePanel usage={usage} durationMs={undefined} detailed t={t} />)
 
     const trigger = view.getByRole('button')
-    expect(trigger.textContent).toBe('Usage 150 tok')
+    expect(trigger.textContent).toBe('150 tok')
     fireEvent.click(trigger)
     expect(view.queryByText('Provider / model')).toBeNull()
     expect(view.queryByText('Cache hit')).toBeNull()
@@ -75,11 +75,11 @@ describe('TurnUsagePanel', () => {
       outputTokens: 100,
       totalTokens: 1_100,
     }
-    const view = render(<TurnUsagePanel usage={usage} t={t} />)
+    const view = render(<TurnUsagePanel usage={usage} durationMs={undefined} detailed t={t} />)
     const trigger = view.getByRole('button')
     // The pill carries the compact total; cache-hit rate and exact token
     // counts stay in the dialog.
-    expect(trigger.textContent).toBe('Usage 1.1K tok')
+    expect(trigger.textContent).toBe('1.1K tok')
 
     fireEvent.click(trigger)
     const dialog = view.getByRole('dialog')
@@ -97,11 +97,27 @@ describe('TurnUsagePanel', () => {
   })
 
   it('closes on an outside click without pointerdown, as keyboard activation elsewhere fires', () => {
-    const view = render(<TurnUsagePanel usage={{ uncachedInputTokens: 1, outputTokens: 1, totalTokens: 2 }} t={t} />)
+    const view = render(
+      <TurnUsagePanel usage={{ uncachedInputTokens: 1, outputTokens: 1, totalTokens: 2 }} durationMs={undefined} detailed t={t} />,
+    )
     fireEvent.click(view.getByRole('button'))
     fireEvent.click(view.getByRole('dialog'))
     expect(view.queryByRole('dialog')).toBeTruthy()
     fireEvent.click(document.body)
+    expect(view.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows the compact summary in every performance-usage mode without opening a dialog', () => {
+    const usage: TurnTokenUsage = {
+      uncachedInputTokens: 12,
+      outputTokens: 8,
+      totalTokens: 20,
+      routes: [{ provider: 'github-copilot', model: 'gpt-6-luna' }],
+    }
+    const view = render(<TurnUsagePanel usage={usage} durationMs={262_000} detailed={false} t={t} />)
+
+    expect(view.queryByRole('button')).toBeNull()
+    expect(view.getByText('4m 22s · github-copilot/gpt-6-luna · 20 tok')).toBeTruthy()
     expect(view.queryByRole('dialog')).toBeNull()
   })
 })
