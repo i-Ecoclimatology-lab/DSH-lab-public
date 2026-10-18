@@ -3456,6 +3456,31 @@ export type CodexPermissionMode =
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-subagent-codex -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-subagent-copilot-sdk -->
+<a id="deepseek-aidsh-subagent-copilot-sdk"></a>
+
+## `@deepseek-ai/dsh-subagent-copilot-sdk`
+
+- `inject`: `subagents` · `tools`
+- `source`: [`packages/subagent/subagent-copilot-sdk/src/index.ts:19`](../packages/subagent/subagent-copilot-sdk/src/index.ts)
+
+```ts config-catalog
+/** Configures the Copilot SDK model and provider registry name. */
+export interface Config {
+  /** Provider name on `ctx.subagents` (default `copilot-sdk`). */
+  providerName: string
+  /** Copilot model id; defaults to the SDK's advertised virtual `auto` model. */
+  model?: string
+  /** Routing preference for Auto; only valid with model `auto`. */
+  autoTier?: 'efficiency' | 'balance' | 'intelligence'
+  /** Exact parent-visible DSH tool names. Empty by default; no native SDK tools. */
+  allowedTools?: string[]
+  /** Foreground delegation tool name; defaults to `subagent_copilot`. */
+  toolName?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-subagent-copilot-sdk -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-subagent-dsh-sdk -->
 <a id="deepseek-aidsh-subagent-dsh-sdk"></a>
 

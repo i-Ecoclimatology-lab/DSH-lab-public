@@ -369,6 +369,13 @@
       config:
         providerName: fork
 
+    - id: subagent-copilot-sdk
+      name: '@deepseek-ai/dsh-subagent-copilot-sdk'
+      disabled: true
+      config:
+        providerName: copilot-sdk
+        model: auto
+
     # Continuable background children are selected per delegation tool. The
     # separately loaded follow-up tool registers the one global `send_message`.
     - id: tool-subagent-control
