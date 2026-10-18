@@ -10,6 +10,14 @@ afterEach(cleanup)
 
 function operations(discoverModels: ModelsOperations['discoverModels']): ModelsOperations {
   return {
+    getCopilotAuthorizationState: async () => ({
+      available: false, configured: false, inFlight: false, methods: [],
+    }),
+    startCopilotAuthorization: () => ({
+      answer: () => {},
+      cancel: () => {},
+      completed: Promise.resolve(),
+    }),
     discoverModels,
     storeCredential: vi.fn(),
     removeCredential: vi.fn(),

@@ -484,6 +484,7 @@
     { "path": "./packages/subagent/tool-subagent-control" },
     { "path": "./packages/subagent/subagent-spawn-in-process" },
     { "path": "./packages/subagent/subagent-fork-in-process" },
+    { "path": "./packages/subagent/subagent-copilot-sdk" },
     { "path": "./packages/subagent/subagent-acp" },
     { "path": "./packages/subagent/subagent-claude-code" },
     { "path": "./packages/subagent/subagent-codex" },

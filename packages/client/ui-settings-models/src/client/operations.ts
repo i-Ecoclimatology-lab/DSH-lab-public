@@ -7,6 +7,7 @@
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {
+  CopilotAuthorizationFrame, CopilotAuthorizationInput, CopilotAuthorizationState,
   LlmDiscoveredModel, LlmModelDiscoveryRequest,
   SettingsNamespaceView, SettingsPathOpView,
 } from '@deepseek-ai/dsh-api-remotes/client'
@@ -32,6 +33,14 @@ export type ModelDiscoveryOutcome =
 
 /** The Host operations the Models page and its cards invoke. */
 export interface ModelsOperations {
+  /** Read the secret-free sign-in state for the built-in GitHub Copilot route. */
+  getCopilotAuthorizationState(): Promise<CopilotAuthorizationState>
+  /**
+   * Start one Copilot login and consume progress frames.
+   * @param onFrame - safe notice, prompt, or terminal state from the Host.
+   * @returns prompt-answer, cancellation, and completion operations.
+   */
+  startCopilotAuthorization(onFrame: (frame: CopilotAuthorizationFrame) => void): CopilotAuthorizationRun
   /**
    * Store one credential literal under its reference.
    * @param ref - credential reference name.
@@ -67,6 +76,16 @@ export interface ModelsOperations {
   discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest): Promise<ModelDiscoveryOutcome>
 }
 
+/** Client-side lifetime and interaction surface for one Copilot authorization stream. */
+export interface CopilotAuthorizationRun {
+  /** Answer the active Host prompt; secret answers are never logged by this client. */
+  answer(promptId: string, answer: string): void
+  /** Cancel the Remote stream and its Host authorization attempt. */
+  cancel(): void
+  /** Resolves when the authorization stream ends. */
+  completed: Promise<void>
+}
+
 /**
  * Bind the page's Host operations to the plugin's own Remote namespaces.
  * @param ctx - the page plugin's context, which declares `remote.credentials`,
@@ -75,6 +94,26 @@ export interface ModelsOperations {
  */
 export function createModelsOperations(ctx: ClientContext): ModelsOperations {
   return {
+    getCopilotAuthorizationState: async () => {
+      const response = await ctx.remote.credentials.getCopilotAuthorizationState()
+      if (!response.ok) throw response.error
+      return response.value
+    },
+    startCopilotAuthorization: (onFrame) => {
+      const controller = new AbortController()
+      const stream = ctx.remote.credentials.authorizeGithubCopilot(controller.signal)
+      const completed = (async (): Promise<void> => {
+        for await (const frame of stream) onFrame(frame)
+      })()
+      return {
+        answer: (promptId, answer) => { stream.send({ promptId, answer } satisfies CopilotAuthorizationInput) },
+        cancel: () => {
+          controller.abort(new Error('Copilot sign-in cancelled by the user'))
+          stream.dispose()
+        },
+        completed,
+      }
+    },
     storeCredential: async (ref, value) => {
       const response = await ctx.remote.credentials.set(ref, value)
       return response.ok ? undefined : response.error.message

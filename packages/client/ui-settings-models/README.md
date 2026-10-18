@@ -75,6 +75,8 @@ The section declares two seats for plugins distributed outside this repository, 
 
 The Models page includes **DeepSeek Account** (`deepseek-account`, **DeepSeek 账号** in Chinese). The row shows a **Signed in** status and offers no editor: the account listing supplies its models, and [model overrides](../../llm/llm-deepseek-account/README.md#use-this-package) live in `cordis.patch.yml`. The account row is hidden when its available model catalog is empty, including before sign-in and after sign-out; it returns when account models become available.
 
+The built-in **GitHub Copilot** row exposes its native sign-in flow through the Host authorization service. Its status Remote returns only availability and sign-in state; credentials are never returned to the browser. This OAuth sign-in is separate from the Copilot CLI login used by the optional Copilot SDK subagent.
+
 -----
 
 <a id="understand-the-implementation"></a>

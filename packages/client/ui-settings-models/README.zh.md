@@ -75,6 +75,8 @@ API 密钥输入框初始为空，并通过 `autocomplete="new-password"` 请求
 
 Models 页面包含 **DeepSeek 账号**（`deepseek-account`，英文为 **DeepSeek Account**）。该行显示 **已登录** 状态，不提供编辑器：模型来自账号的模型列表，[模型覆盖](../../llm/llm-deepseek-account/README.zh.md#use-this-package)写在 `cordis.patch.yml` 中。账号可用模型目录为空时隐藏账号行，包括登录前和退登后；账号模型恢复可用时重新显示。
 
+内置的 **GitHub Copilot** 行通过 Host authorization service 提供原生登录流程。状态 Remote 只返回可用性和登录状态；凭据不会返回浏览器。该 OAuth 登录与可选 Copilot SDK subagent 使用的 Copilot CLI 登录态相互独立。
+
 -----
 
 <a id="understand-the-implementation"></a>

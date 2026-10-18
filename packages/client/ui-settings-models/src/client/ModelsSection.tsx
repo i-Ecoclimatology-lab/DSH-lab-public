@@ -30,6 +30,7 @@ import type { LlmNativeAuth, SettingsNamespaceView } from '@deepseek-ai/dsh-api-
 import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
 import { deriveKeyRef, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
+import { GitHubCopilotSignIn } from './GitHubCopilotSignIn.tsx'
 import type { ModelsSettingsStore, ProviderRow } from './store.ts'
 import type { ModelsOperations } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
@@ -437,6 +438,9 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
             return (
               <li key={row.entry.provider} className={styles['setupCard']}>
                 {error}
+                {row.entry.provider === 'github-copilot'
+                  ? <GitHubCopilotSignIn operations={operations} t={t} />
+                  : null}
                 {renderProviderEditor({
                   target,
                   row,
@@ -544,6 +548,9 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 </span>
               </div>
               {error}
+              {row.entry.provider === 'github-copilot'
+                ? <GitHubCopilotSignIn operations={operations} t={t} />
+                : null}
               {renderSlot(
                 'settings.models.provider-card',
                 { provider: row.entry, configured: row.configured, keyConfigured: keyConfiguredOf(row) },

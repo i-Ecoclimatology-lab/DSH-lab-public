@@ -7,6 +7,8 @@
  * @module @deepseek-ai/dsh-api-settings-controller/types
  */
 
+import type { AuthorizationMethod, AuthorizationNotice, AuthorizationPromptOption } from '@deepseek-ai/dsh-authorization/types'
+
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /**
@@ -31,4 +33,31 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 /** Confirmation that the settings document was handed to the native editor. */
 export interface SettingsDocumentOpenValue {
   readonly opened: true
+}
+
+/** Safe sign-in state for the GitHub Copilot provider. */
+export interface CopilotAuthorizationState {
+  readonly available: boolean
+  readonly configured: boolean
+  readonly inFlight: boolean
+  readonly methods: readonly AuthorizationMethod[]
+}
+
+/** Browser-safe prompt shape; the Host-only AbortSignal never crosses the wire. */
+export type AuthorizationPromptView =
+  | { readonly kind: 'text'; readonly message: string; readonly placeholder?: string }
+  | { readonly kind: 'secret'; readonly message: string; readonly placeholder?: string }
+  | { readonly kind: 'select'; readonly message: string; readonly options: readonly AuthorizationPromptOption[] }
+
+/** One update from the Copilot sign-in flow. */
+export type CopilotAuthorizationFrame =
+  | { readonly type: 'notice'; readonly notice: AuthorizationNotice }
+  | { readonly type: 'prompt'; readonly promptId: string; readonly prompt: AuthorizationPromptView }
+  | { readonly type: 'prompt-dismissed'; readonly promptId: string }
+  | { readonly type: 'settled'; readonly status: 'authorized' | 'cancelled' | 'failed' }
+
+/** Client answer for the currently displayed authorization prompt. */
+export interface CopilotAuthorizationInput {
+  readonly promptId: string
+  readonly answer: string
 }

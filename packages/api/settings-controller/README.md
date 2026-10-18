@@ -27,6 +27,8 @@ Mount this package as a Loader entry in a profile that serves browser configurat
 
 `describe(refs)` answers one map keyed by the requested names, so a settings page describing every reference its rows carry settles those rows together. It accepts at most 64 names per call, reports an invalid name or empty write value as `bad-request`, and copies each answer field by field — a provider returning more than `CredentialInfo` declares cannot widen what crosses. Valid `set(ref, value)` and `unset(ref)` calls report a provider refusal as `credential-rejected`, carrying the provider's message with only the reference in its details. Secret values cross in this direction only: no method here returns one.
 
+`credentials.getCopilotAuthorizationState()` and `credentials.authorizeGithubCopilot()` expose the native GitHub Copilot sign-in flow without exposing its OAuth grant. The state Remote returns only availability, configured/in-flight flags, and method labels; the duplex stream carries safe notices and prompts, validates prompt answers, and aborts the authorization attempt when the caller cancels. The Host selects the fixed `llm-pi-ai/github-copilot` flow and commits credentials through the authorization service.
+
 `settings.describe()` returns deployment facts and every namespace under `redactSecrets: true`. `settings.update`, `settings.replace`, and `settings.mutate` expose the settings service's three write operations and return the namespace's new redacted view; stale writes use `settings-conflict` and other provider refusals use `settings-rejected`.
 
 `settings.openSettingsDocument()` prepares the provider-owned document and opens it with the native text editor; it accepts no browser-supplied filesystem target.

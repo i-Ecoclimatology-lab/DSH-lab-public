@@ -240,6 +240,14 @@ describe('reasoning-level validation', () => {
 
 describe('reasoning levels in the model list', () => {
   const operations: ModelsOperations = {
+    getCopilotAuthorizationState: async () => ({
+      available: false, configured: false, inFlight: false, methods: [],
+    }),
+    startCopilotAuthorization: () => ({
+      answer: () => {},
+      cancel: () => {},
+      completed: Promise.resolve(),
+    }),
     discoverModels: () => Promise.resolve({ kind: 'found', models: [] }),
     storeCredential: vi.fn(),
     removeCredential: vi.fn(),

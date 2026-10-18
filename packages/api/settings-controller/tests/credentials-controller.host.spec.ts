@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import type { CredentialInfo } from '@deepseek-ai/dsh-credentials/types'
+import AuthorizationService from '@deepseek-ai/dsh-authorization'
 import { remoteErrorOf, remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import CredentialsController from '../src/credentials.ts'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
@@ -38,6 +40,31 @@ async function boot(
   return ctx.credentialsController
 }
 
+async function bootWithCopilotGrant(): Promise<CredentialsController> {
+  const ctx = new Context()
+  const key = credentialKey('llm-pi-ai', 'github-copilot')
+  await ctx.plugin(MemoryCredentials)
+  await ctx.plugin(AuthorizationService)
+  ctx.authorization.registerFlow({
+    key,
+    label: 'GitHub Copilot',
+    methods: [{ id: 'oauth', label: 'Sign in with GitHub' }],
+    async run() {
+      await ctx.credentials.modifyRecord(key, () =>
+        Promise.resolve({ kind: 'grant', payload: { token: 'copilot-oauth-grant-secret' } }))
+    },
+  })
+  await ctx.authorization.begin({
+    key,
+    interaction: {
+      notify: () => {},
+      prompt: () => Promise.reject(new Error('unexpected prompt')),
+    },
+  })
+  await ctx.plugin(CredentialsController)
+  return ctx.credentialsController
+}
+
 describe('the credentials Remote namespace a configuration surface calls', () => {
   it('publishes the credentials namespace from its own service key', async () => {
     const controller = await boot()
@@ -48,7 +75,22 @@ describe('the credentials Remote namespace a configuration surface calls', () =>
       { method: 'describe', invocation: { kind: 'direct' } },
       { method: 'set', invocation: { kind: 'direct' } },
       { method: 'unset', invocation: { kind: 'direct' } },
+      { method: 'getCopilotAuthorizationState', invocation: { kind: 'direct' } },
+      { method: 'authorizeGithubCopilot', invocation: { kind: 'direct' }, mode: 'stream' },
     ])
+  })
+
+  it('projects Copilot login state without returning its committed OAuth grant', async () => {
+    const controller = await bootWithCopilotGrant()
+    const state = await controller.getCopilotAuthorizationState()
+
+    expect(state).toEqual({
+      available: true,
+      configured: true,
+      inFlight: false,
+      methods: [{ id: 'oauth', label: 'Sign in with GitHub' }],
+    })
+    expect(JSON.stringify(state)).not.toContain('copilot-oauth-grant-secret')
   })
 
   it('reports the actionable configuration error while no credential provider is mounted', async () => {
