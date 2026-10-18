@@ -44,6 +44,28 @@ pnpm dsh web
 
 `pnpm run build` 会准备仓库产物。`pnpm dsh web` 会直接使用这些已构建产物，不会重新构建。
 
+### 安装并使用 DSH-lab 团队版本
+
+此团队版本基于 DSH `0.2.1-rc.2`，增加了 GitHub Copilot 登录与 Auto 模型选择、可选的 Copilot SDK 委派、单轮用量摘要、后台提示音以及更新后的 Web 上下文压缩默认值。
+
+环境要求：Node.js `^22.19.0` 或 `>=24.0.0`，以及 pnpm `11.28.5`。
+
+```sh
+git clone https://github.com/i-Ecoclimatology-lab/DSH-lab.git
+cd DSH-lab
+npm install --global pnpm@11.28.5
+pnpm install
+pnpm run build
+pnpm dsh web
+```
+
+启用新增功能：
+
+- **GitHub Copilot 模型：** 打开 **Settings → Models**，选择 **Sign in with GitHub Copilot** 并完成 GitHub 授权，然后选择 Copilot 模型或 **Auto**。提供方返回用量信息时，对话结束后会显示相应用量。
+- **Copilot SDK 委派（可选）：** 先登录 Copilot CLI，再在 Web profile 的 `cordis.patch.yml` 中启用 `subagent-copilot-sdk` 条目。其 `subagent_copilot` 工具与主模型选择器相互独立，默认禁用，并要求显式配置 DSH 工具允许列表。详见[提供方指南](packages/subagent/subagent-copilot-sdk/README.zh.md)。
+- **上下文压缩：** Web preset 默认使用 `thresholdRatio: 0.3`、`retainRatio: 0.12`、`headroomTokens: 65536` 和 `maxOverflowRetries: 3`。Profile 或本地 patch 可以覆盖这些值。
+- **用量与提示音：** 对话结束后会显示单轮耗时、模型和已回报的 credits。后台任务完成及审批提示音默认开启，可在 **Settings → General → Background notification sounds** 中调整。打开 DSH 后需先与页面交互一次，以解锁浏览器音频。
+
 ## 社区与支持
 
 - 通过 [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions) 提交反馈或 bug 报告。

@@ -40,6 +40,28 @@ pnpm dsh web
 
 `pnpm run build` prepares the repository artifacts. `pnpm dsh web` uses those built artifacts without rebuilding.
 
+### Install and use the DSH-lab fork
+
+This team fork is based on DSH `0.2.1-rc.2` and includes GitHub Copilot sign-in and Auto model selection, optional Copilot SDK delegation, turn usage summaries, background notification sounds, and updated Web compaction defaults.
+
+Requirements: Node.js `^22.19.0` or `>=24.0.0`, and pnpm `11.28.5`.
+
+```sh
+git clone https://github.com/i-Ecoclimatology-lab/DSH-lab.git
+cd DSH-lab
+npm install --global pnpm@11.28.5
+pnpm install
+pnpm run build
+pnpm dsh web
+```
+
+To use the additions:
+
+- **GitHub Copilot models:** open **Settings → Models**, choose **Sign in with GitHub Copilot**, complete the GitHub authorization flow, then select a Copilot model or **Auto**. Usage details appear at the end of a turn when the provider supplies them.
+- **Copilot SDK delegation (optional):** authenticate the Copilot CLI, then enable the `subagent-copilot-sdk` entry in the Web profile's `cordis.patch.yml`. Its `subagent_copilot` tool is separate from the main model picker, disabled by default, and requires an explicit DSH tool allowlist. See the [provider guide](packages/subagent/subagent-copilot-sdk/README.md).
+- **Compaction:** the Web presets use `thresholdRatio: 0.3`, `retainRatio: 0.12`, `headroomTokens: 65536`, and `maxOverflowRetries: 3`. A profile or local patch can override these values.
+- **Usage and notifications:** turn duration, model, and reported credits are shown in the conversation footer. Background completion and approval sounds are enabled by default and can be changed under **Settings → General → Background notification sounds**. Interact with the DSH page once after opening it to unlock browser audio.
+
 ## Community and support
 
 - Submit feedback or bug reports through [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions).
