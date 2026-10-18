@@ -15,8 +15,9 @@ function operationFixture() {
   let configured = false
   let onFrame: ((frame: CopilotAuthorizationFrame) => void) | undefined
   const completion = Promise.withResolvers<undefined>()
+  const answer = vi.fn<CopilotAuthorizationRun['answer']>()
   const run: CopilotAuthorizationRun = {
-    answer: vi.fn(),
+    answer,
     cancel: vi.fn(),
     completed: completion.promise,
   }
@@ -28,7 +29,7 @@ function operationFixture() {
   })
   const operations: ModelsOperations = {
     getCopilotAuthorizationState: vi.fn(async () => state()),
-    startCopilotAuthorization: vi.fn((listener) => {
+    startCopilotAuthorization: vi.fn((listener: (frame: CopilotAuthorizationFrame) => void) => {
       onFrame = listener
       return run
     }),
@@ -46,6 +47,7 @@ function operationFixture() {
   return {
     operations,
     run,
+    answer,
     complete: (authorized = true) => { configured = authorized; completion.resolve(undefined) },
     emit: (frame: CopilotAuthorizationFrame) => { onFrame?.(frame) },
   }
@@ -73,11 +75,11 @@ describe('GitHub Copilot sign-in', () => {
     expect(input.type).toBe('password')
     fireEvent.change(input, { target: { value: 'one-time-secret' } })
     fireEvent.click(screen.getByRole('button', { name: en.copilotPromptSubmit }))
-    expect(fixture.run.answer).toHaveBeenCalledWith('a11c011c-0c01-4ab0-a8c0-0c011c011c01', 'one-time-secret')
+    expect(fixture.answer).toHaveBeenCalledWith('a11c011c-0c01-4ab0-a8c0-0c011c011c01', 'one-time-secret')
 
     fixture.emit({ type: 'settled', status: 'authorized' })
     fixture.complete()
-    await waitFor(() => expect(screen.getByText(en.copilotConnected)).toBeTruthy())
+    await waitFor(() => { expect(screen.getByText(en.copilotConnected)).toBeTruthy() })
     expect(screen.getByRole('button', { name: en.copilotReconnect })).toBeTruthy()
   })
 
@@ -96,7 +98,7 @@ describe('GitHub Copilot sign-in', () => {
     const continueButton = screen.getByRole('button', { name: en.copilotPromptSubmit })
     expect((continueButton as HTMLButtonElement).disabled).toBe(false)
     fireEvent.click(continueButton)
-    expect(fixture.run.answer).toHaveBeenCalledWith('a11c011c-0c01-4ab0-a8c0-0c011c011c02', '')
+    expect(fixture.answer).toHaveBeenCalledWith('a11c011c-0c01-4ab0-a8c0-0c011c011c02', '')
   })
 
   it('shows the device URL and explains that authorization does not redirect back', async () => {

@@ -33,7 +33,7 @@ const describeRequestSchema = z.object({
 const setRequestSchema = z.object({ ref: credentialRefSchema, value: z.string().min(1) })
 const unsetRequestSchema = z.object({ ref: credentialRefSchema })
 const copilotAnswerSchema = z.object({
-  promptId: z.string().uuid(),
+  promptId: z.uuid(),
   answer: z.string().max(16_384),
 }).strict()
 const COPILOT_CREDENTIAL_KEY = credentialKey('llm-pi-ai', 'github-copilot')
@@ -314,7 +314,8 @@ export class CredentialsController extends TypertRemoteService {
           const withdraw = (): void => {
             cleanup()
             queue.push({ type: 'prompt-dismissed', promptId: id })
-            reject(promptSignal.reason ?? new Error('authorization prompt withdrawn'))
+            const reason: unknown = promptSignal.reason
+            reject(reason instanceof Error ? reason : new Error('authorization prompt withdrawn'))
           }
           const pending: PendingPrompt = {
             prompt,
