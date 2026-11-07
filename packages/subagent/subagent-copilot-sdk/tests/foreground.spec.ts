@@ -3,6 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import type { SessionConfig } from '@github/copilot-sdk'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
@@ -20,6 +21,7 @@ async function setup(task: (config: SessionConfig) => Promise<string>) {
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolExecutor)
   await mountWorkingDirectoryFixture(ctx)
   await ctx.plugin(SubagentRuntime)
   const parent = await externalTestParent(ctx)
@@ -52,11 +54,24 @@ async function setup(task: (config: SessionConfig) => Promise<string>) {
   })
   await ctx.plugin(plugin, { providerName: 'copilot-sdk', allowedTools: ['echo'] })
   const controller = new AbortController()
-  const invoke = () => ctx.tools.execute({
-    callId: ToolCallId('foreground'), name: 'subagent_copilot',
-    arguments: { description: 'Test', prompt: 'Synthetic task' },
-    agent: parent, signal: controller.signal,
-  })
+  const callId = ToolCallId('foreground')
+  const invoke = async () => {
+    const batch = await ctx.tools.execute({
+      calls: [{
+        type: 'tool-call',
+        id: callId,
+        name: 'subagent_copilot',
+        arguments: JSON.stringify({ description: 'Test', prompt: 'Synthetic task' }),
+      }],
+      agent: parent,
+      signal: controller.signal,
+    })
+    const result = batch.results[0]
+    if (result === undefined || result.callId !== callId) {
+      throw new Error('DSH tool runtime returned no result for the foreground test call')
+    }
+    return result.result
+  }
   return { ctx, parent, execute, invoke, controller, sending, abort, stop }
 }
 

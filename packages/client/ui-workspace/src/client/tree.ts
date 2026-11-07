@@ -1,7 +1,7 @@
 /**
  * Derives the workspace browser tree from caller-projected Workspace and
  * Session order. Unassigned Sessions trail under Ungrouped; only the selected
- * blank Session remains visible.
+ * blank Session and blank Sessions with unsent drafts remain visible.
  */
 import {
   type SessionListState, type SessionSearchResultItem, type SessionSummary,
@@ -16,6 +16,7 @@ import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 
 /** Group key for Sessions outside every Workspace. */
 export const UNGROUPED_KEY = ''
+const EMPTY_SESSION_IDS: ReadonlySet<SessionId> = new Set()
 
 /**
  * Resolve the Workspace browser group that owns one Session.
@@ -59,6 +60,8 @@ export interface SessionNode {
   /** In the registry-global archive set: shown grayed in place and not openable. */
   archived: boolean
   updatedAt: number
+  /** Session working directory; absent when the Host reports none or an empty path. */
+  cwd?: string
 }
 
 /** Session order selected by the Workspace browser. */
@@ -158,12 +161,12 @@ export function orderByRecency(
 
 /**
  * Reconcile a browser-local manual order with current account membership.
- * New ordinary forks precede their sources without changing saved entries' relative order.
+ * Saved entries retain their relative order; new ordinary members follow them by recency.
  * @param memberIds - authoritative account membership.
  * @param savedOrder - previously saved browser-local order.
  * @param summaries - current Session metadata; unknown new members wait for their summaries.
  * @param rowState - global pin and archive membership; only account members can supplement the order.
- * @returns saved relative positions plus missing members ordered by pin, fork source, recency, and archive status.
+ * @returns saved relative positions plus missing members ordered by pin, recency, and archive status.
  */
 export function reconcileManualOrder(
   memberIds: readonly SessionId[],
@@ -194,18 +197,7 @@ export function reconcileManualOrder(
     if (archived.has(id)) archives.push(id)
     else ordinary.push(id)
   }
-  const result = [...pins, ...ordered, ...ordinary, ...archives]
-  const pending = new Set(ordinary)
-  const placeFork = (id: SessionId): void => {
-    if (!pending.delete(id)) return
-    const parentId = summaries[id]?.parentId
-    if (parentId === undefined || parentId === id || !result.includes(parentId)) return
-    placeFork(parentId)
-    result.splice(result.indexOf(id), 1)
-    result.splice(result.indexOf(parentId), 0, id)
-  }
-  for (const id of [...ordinary].reverse()) placeFork(id)
-  return result
+  return [...pins, ...ordered, ...ordinary, ...archives]
 }
 
 /**
@@ -240,9 +232,10 @@ function sessionVisible(
   current: SessionId | undefined,
   archived: ReadonlySet<SessionId>,
   archivedFilter: ArchivedFilter,
+  draftSessionIds: ReadonlySet<SessionId> = EMPTY_SESSION_IDS,
 ): boolean {
   if (session.origin === 'subagent') return false
-  if (session.blank && session.id !== current) return false
+  if (session.blank && session.id !== current && !draftSessionIds.has(session.id)) return false
   switch (archivedFilter) {
     case 'default':
       return !archived.has(session.id)
@@ -337,6 +330,7 @@ function groupByWorkspace(
   archived: ReadonlySet<SessionId>,
   archivedFilter: ArchivedFilter,
   ungroupedOrder: readonly string[] | undefined,
+  draftSessionIds: ReadonlySet<SessionId>,
 ): Group[] {
   const current = mainSessionId(list)
   const groups: Group[] = []
@@ -347,7 +341,7 @@ function groupByWorkspace(
       const summary = list.byId[id]
       if (summary === undefined) continue // account may lead the list pull; the row appears when the summary lands
       accounted.add(id)
-      if (!sessionVisible(summary, current, archived, archivedFilter)) continue
+      if (!sessionVisible(summary, current, archived, archivedFilter, draftSessionIds)) continue
       members.push(summary)
     }
     // The archived-only view lists archives, not the Workspace inventory, so
@@ -361,7 +355,7 @@ function groupByWorkspace(
   const stray = list.ids
     .map(id => list.byId[id])
     .filter((s): s is SessionSummary =>
-      s !== undefined && !accounted.has(s.id) && sessionVisible(s, current, archived, archivedFilter))
+      s !== undefined && !accounted.has(s.id) && sessionVisible(s, current, archived, archivedFilter, draftSessionIds))
   if (stray.length > 0) {
     groups.push(buildGroup(
       UNGROUPED_KEY,
@@ -413,6 +407,7 @@ function sessionNode(
     pinned: !archived.has(s.id) && pinned.has(s.id),
     archived: archived.has(s.id),
     updatedAt: s.updatedAt,
+    ...(s.cwd === undefined || s.cwd === '' ? {} : { cwd: s.cwd }),
     ...(pendingInteraction === undefined ? {} : { pendingInteraction }),
   }
 }
@@ -423,14 +418,15 @@ function sessionNode(
  * Every group shows, except that the archived-only filter drops groups
  * without visible members; sessions populate under expanded groups with
  * pinned rows leading in the selected local order. Blank sessions are
- * excluded except for the selected provisional New Session row; archived
- * sessions keep their slots and appear per the archived filter. Content
- * search lives outside this derivation (see {@link deriveSearchResults}).
+ * excluded except for the selected provisional New Session row and sessions
+ * with unsent drafts; archived sessions keep their slots and appear per the
+ * archived filter. Content search lives outside this derivation (see {@link deriveSearchResults}).
  * @param list - sessions list snapshot (`mainView` retention feeds containsCurrent).
  * @param workspaces - real Workspaces in Host group order with caller-projected Session order.
  * @param rowState - registry-global pin and archive sets plus the archived filter.
  * @param statuses - unified UI status by Session.
  * @param view - local expansion arrays.
+ * @param draftSessionIds - blank Sessions whose drafts must remain reachable.
  * @returns group sections in render order.
  */
 export function deriveGroups(
@@ -439,6 +435,7 @@ export function deriveGroups(
   rowState: SessionRowState,
   statuses: SessionStatuses,
   view: TreeView,
+  draftSessionIds: ReadonlySet<SessionId> = EMPTY_SESSION_IDS,
 ): GroupNode[] {
   const archived = new Set(rowState.archivedSessionIds)
   const pinned = new Set(rowState.pinnedSessionIds)
@@ -448,7 +445,9 @@ export function deriveGroups(
     ? undefined
     : owningGroupKey(workspaces, current)
   const groups: GroupNode[] = []
-  for (const g of groupByWorkspace(list, workspaces, archived, rowState.archivedFilter, view.ungroupedOrder)) {
+  for (const g of groupByWorkspace(
+    list, workspaces, archived, rowState.archivedFilter, view.ungroupedOrder, draftSessionIds,
+  )) {
     const expanded = expandedGroups.has(g.key)
     groups.push({
       key: g.key,
@@ -471,10 +470,14 @@ export function deriveGroups(
 /**
  * Select complete flat-list membership, independently of archive visibility.
  * @param list - sessions list snapshot.
- * @returns known ordinary Session ids, including archives and only the current blank.
+ * @param draftSessionIds - blank Sessions whose drafts must remain reachable.
+ * @returns known ordinary Session ids, including archives, the current blank, and draft-bearing blanks.
  */
-export function sessionMemberIds(list: SessionListState): SessionId[] {
-  return visibleSessionIds(list, [], 'show')
+export function sessionMemberIds(
+  list: SessionListState,
+  draftSessionIds: ReadonlySet<SessionId> = EMPTY_SESSION_IDS,
+): SessionId[] {
+  return visibleSessionIds(list, [], 'show', draftSessionIds)
 }
 
 /**
@@ -482,18 +485,20 @@ export function sessionMemberIds(list: SessionListState): SessionId[] {
  * @param list - sessions list snapshot.
  * @param archivedSessionIds - registry-global archive set.
  * @param archivedFilter - archived-row visibility choice.
- * @returns known visible Session ids in list order, including ordinary forks and only the current blank.
+ * @param draftSessionIds - blank Sessions whose drafts must remain reachable.
+ * @returns known visible Session ids in list order, including ordinary forks and visible draft-bearing blanks.
  */
 export function visibleSessionIds(
   list: SessionListState,
   archivedSessionIds: readonly SessionId[],
   archivedFilter: ArchivedFilter,
+  draftSessionIds: ReadonlySet<SessionId> = EMPTY_SESSION_IDS,
 ): SessionId[] {
   const archived = new Set(archivedSessionIds)
   const current = mainSessionId(list)
   return list.ids.filter((id) => {
     const s = list.byId[id]
-    return s !== undefined && sessionVisible(s, current, archived, archivedFilter)
+    return s !== undefined && sessionVisible(s, current, archived, archivedFilter, draftSessionIds)
   })
 }
 
@@ -504,6 +509,7 @@ export function visibleSessionIds(
  * @param sessionIds - complete account members in the selected order, including hidden archives.
  * @param rowState - registry-global pin and archive sets plus the archived filter.
  * @param statuses - unified UI status by Session.
+ * @param draftSessionIds - blank Sessions whose drafts must remain reachable.
  * @returns flat rows in sectioned order with current status indicators.
  */
 export function deriveFlat(
@@ -511,13 +517,16 @@ export function deriveFlat(
   sessionIds: readonly SessionId[],
   rowState: SessionRowState,
   statuses: SessionStatuses,
+  draftSessionIds: ReadonlySet<SessionId> = EMPTY_SESSION_IDS,
 ): SessionNode[] {
   const archived = new Set(rowState.archivedSessionIds)
   const pinned = new Set(rowState.pinnedSessionIds)
   const current = mainSessionId(list)
   const members = sessionIds.flatMap((id) => {
     const session = list.byId[id]
-    return session !== undefined && sessionVisible(session, current, archived, rowState.archivedFilter)
+    return session !== undefined && sessionVisible(
+      session, current, archived, rowState.archivedFilter, draftSessionIds,
+    )
       ? [session]
       : []
   })
@@ -526,7 +535,7 @@ export function deriveFlat(
 }
 
 /**
- * Merge immediate title/Workspace substring matches with ranked Host content
+ * Merge immediate title/Workspace/Session id substring matches with ranked Host content
  * matches. Local rows lead newest-first, content-only rows retain backend
  * order, and duplicate sessions receive the backend snippet in place.
  * @param list - session metadata authority.
@@ -576,6 +585,7 @@ export function deriveSearchResults(
     if (
       sessionTitle(summary).toLowerCase().includes(q)
       || labelOf(summary).toLowerCase().includes(q)
+      || summary.id.toLowerCase().includes(q)
     ) {
       local.push(summary)
     }

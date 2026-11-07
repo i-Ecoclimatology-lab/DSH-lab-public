@@ -30,7 +30,9 @@ async function bench() {
   await reference.ready
   const hub = new InputHub(runtime.ctx, makeTranslate(zh, {}))
   const fiber = runtime.ctx.plugin(ConversationController, {
-    input: hub, blocks: new ComposerBlockRegistry(), maxConcurrentFileUploads: 2,
+    input: hub, draftSessionIds: hub.draftSessionIds,
+    deleteDraft: sessionId => hub.deleteDraft(sessionId),
+    blocks: new ComposerBlockRegistry(), maxConcurrentFileUploads: 2,
   })
   await fiber.await()
   const conversation = new UiConversation(runtime.ctx, runtime.sessions)

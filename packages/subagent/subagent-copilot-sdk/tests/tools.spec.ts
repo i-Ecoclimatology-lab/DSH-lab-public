@@ -5,6 +5,7 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import { bridgeTools } from '../src/tools.ts'
 
 const contexts: Context[] = []
@@ -17,6 +18,7 @@ async function setup(execute = vi.fn(async () => 'ok')) {
   contexts.push(ctx)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolExecutor)
   ctx.tools.register(defineTool({
     name: 'echo',
     description: 'Test only',

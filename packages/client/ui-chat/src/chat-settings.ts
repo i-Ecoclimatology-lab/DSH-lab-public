@@ -20,6 +20,18 @@ export type CollapseTiming = typeof COLLAPSE_TIMINGS[number]
 /** Preserve completion-time folding when no timing preference is saved. */
 export const DEFAULT_COLLAPSE_TIMING: CollapseTiming = 'completion'
 
+/** Field carrying which Assistant replies stay visible in a folded Turn. */
+export const FOLDED_REPLIES_FIELD = 'foldedReplies'
+
+/** Assistant replies kept visible while a completed Turn folds its process: every reply, or only the final answer. */
+export const FOLDED_REPLIES = ['all', 'final'] as const
+
+/** Which Assistant replies stay visible while a completed Turn folds its process. */
+export type FoldedReplies = typeof FOLDED_REPLIES[number]
+
+/** Keep every Assistant reply visible when no folded-reply preference is saved. */
+export const DEFAULT_FOLDED_REPLIES: FoldedReplies = 'all'
+
 /** Work-details presentation modes a user can choose. */
 export const TRANSCRIPT_VIEW_MODES = ['compact', 'standard', 'detailed', 'verbose'] as const
 
@@ -64,19 +76,25 @@ export interface ChatSettings {
   transcriptView?: TranscriptViewMode | typeof LEGACY_TRANSCRIPT_VIEW_MODE | typeof LEGACY_EXPANDED_TRANSCRIPT_VIEW_MODE | null
   /** Independent collapse timing; absence preserves completion-time folding. */
   collapseTiming?: CollapseTiming
+  /** Replies kept visible in a folded Turn; absence keeps every reply. */
+  foldedReplies?: FoldedReplies
   /** Detail level for composer statistics and completed-Turn usage. */
   performanceUsage: PerformanceUsageMode
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: LinkOpening
   /** Play sounds for turn completion and approval requests when DSH is in the background. */
   notificationSounds?: boolean
+  /** Notification sound peak volume as a percentage of the original amplitude. */
+  notificationSoundVolume?: number
 }
 
 /** Durable Chat schema; also the wire envelope the browser scope validates against. */
 export const ChatSettingsFields = {
   [COLLAPSE_TIMING_FIELD]: z.union([...COLLAPSE_TIMINGS]).default(DEFAULT_COLLAPSE_TIMING),
+  [FOLDED_REPLIES_FIELD]: z.union([...FOLDED_REPLIES]).default(DEFAULT_FOLDED_REPLIES),
   linkOpening: z.union(['sidebar', 'new-tab']).default(DEFAULT_LINK_OPENING),
   notificationSounds: z.boolean().default(true),
+  notificationSoundVolume: z.number().min(50).max(500).default(200),
   performanceUsage: z.union([...PERFORMANCE_USAGE_MODES]).default(DEFAULT_PERFORMANCE_USAGE),
   // Missing and unrecognized modes defer to the client's default.
   [TRANSCRIPT_VIEW_FIELD]: z.union([...TRANSCRIPT_VIEW_SETTING_VALUES]).loose(),

@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { DraftSnapshot } from '../src/client/contract/draft-editor.ts'
-import { createConversationStore, readConversationDraft, readConversationViewPreference } from '../src/client/stores.ts'
+import {
+  clearPersistedConversationDraft, createConversationStore, readConversationDraft, readConversationViewPreference,
+  readPersistedConversationDraftSessionIds,
+} from '../src/client/stores.ts'
 
 const KEY = 'dsh.conversation'
 
@@ -98,12 +101,33 @@ describe('createConversationStore', () => {
     expect(readConversationViewPreference(sessionId)).toBe('trajectory')
   })
 
+  it('clears a cached draft without resetting its selected View', () => {
+    const sessionId = 'delete-draft' as SessionId
+    const store = createConversationStore().create(sessionId)
+    store.actions.setDraft('unsent')
+    store.actions.setView('trajectory')
+
+    clearPersistedConversationDraft(sessionId)
+
+    expect(readConversationDraft(sessionId)).toEqual({ text: '', references: [] })
+    expect(readConversationViewPreference(sessionId)).toBe('trajectory')
+  })
+
   it('reads a legacy draft without rewriting the saved record', () => {
     const sessionId = 'legacy' as SessionId
     const raw = JSON.stringify({ draft: '🙂 draft\nsecond line', view: 'chat' })
     localStorage.setItem(`${KEY}.${sessionId}`, raw)
     expect(readConversationDraft(sessionId)).toEqual({ text: '🙂 draft\nsecond line', references: [] })
     expect(localStorage.getItem(`${KEY}.${sessionId}`)).toBe(raw)
+  })
+
+  it('discovers only Sessions with persisted non-empty drafts', () => {
+    localStorage.setItem(`${KEY}.draft`, JSON.stringify({ draft: 'unsent text' }))
+    localStorage.setItem(`${KEY}.empty`, JSON.stringify({ draft: '' }))
+    localStorage.setItem(`${KEY}.invalid`, JSON.stringify({ draft: 42 }))
+    localStorage.setItem('dsh.conversation-extra.other', JSON.stringify({ draft: 'not a Session draft' }))
+
+    expect([...readPersistedConversationDraftSessionIds()]).toEqual(['draft'])
   })
 
   it.each(['null', '42', '"text"', '[]', '{}', '{invalid'])('ignores unusable saved records: %s', (raw) => {

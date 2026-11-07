@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { makeTranslate, TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { $nodesOfType } from 'lexical'
@@ -25,7 +25,7 @@ const saved: DraftSnapshot = {
   }],
 }
 
-async function storedSession(draft: unknown) {
+async function storedSession(draft: unknown, sharedDraftSessionIds?: SnapshotStore<ReadonlySet<SessionId>>) {
   const id = SessionId(`draft-hub-${randomUUID()}`)
   const key = `dsh.conversation.${id}`
   const previous = localStorage.getItem(key)
@@ -47,12 +47,12 @@ async function storedSession(draft: unknown) {
   onTestFinished(() => { reference.release() })
   await reference.ready
   const binding = reference.binding
-  const hub = new InputHub(ctx, makeTranslate(zh, {}))
+  const hub = new InputHub(ctx, makeTranslate(zh, {}), sharedDraftSessionIds)
   return { ctx, sessions, id, key, raw, reference, binding, hub }
 }
 
-async function fixture(draft: unknown) {
-  const b = await storedSession(draft)
+async function fixture(draft: unknown, sharedDraftSessionIds?: SnapshotStore<ReadonlySet<SessionId>>) {
+  const b = await storedSession(draft, sharedDraftSessionIds)
   return { ...b, shell: b.hub.shellFor(b.binding) }
 }
 
@@ -140,6 +140,33 @@ it('leaves trigger subscription to lifecycle activation rather than construction
   shell.refreshLexiconSubscription()
   expect(source.subscribers).toBe(1)
   expect(shell.draftSnapshot).toEqual(saved)
+})
+
+it('shares restored and edited draft presence with the Workspace visibility index', async () => {
+  const sharedDraftSessionIds = createSnapshotStore<ReadonlySet<SessionId>>(new Set())
+  const b = await fixture(saved, sharedDraftSessionIds)
+  expect(sharedDraftSessionIds.getSnapshot().has(b.id)).toBe(true)
+
+  const unbind = b.hub.bindDraftPersistence(b.id, () => {})
+  onTestFinished(unbind)
+  b.shell.setDraft({ text: '', references: [] })
+
+  expect(sharedDraftSessionIds.getSnapshot().has(b.id)).toBe(false)
+})
+
+it('deletes an unsent draft from storage, the resident shell, and Workspace visibility', async () => {
+  const sharedDraftSessionIds = createSnapshotStore<ReadonlySet<SessionId>>(new Set())
+  const b = await fixture(saved, sharedDraftSessionIds)
+  expect(sharedDraftSessionIds.getSnapshot().has(b.id)).toBe(true)
+
+  b.hub.deleteDraft(b.id)
+
+  expect(b.shell.draftSnapshot).toEqual({ text: '', references: [] })
+  expect(sharedDraftSessionIds.getSnapshot().has(b.id)).toBe(false)
+  expect(JSON.parse(localStorage.getItem(b.key) ?? 'null')).toMatchObject({
+    draft: '',
+    view: 'trajectory',
+  })
 })
 
 it('reuses one shell during synchronous catalog retention and restores its initial draft before returning', async () => {

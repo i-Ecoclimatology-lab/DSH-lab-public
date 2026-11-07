@@ -5,7 +5,6 @@
  * returns; Session-scope disposal releases the shell and its resources.
  */
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
-import type { ModelSelectionProjection } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { PlanProjection } from '@deepseek-ai/dsh-plan-mode/types'
 import type { GoalProjection } from '@deepseek-ai/dsh-goal/types'
 import type { Context } from '@deepseek-ai/cordis'
@@ -14,18 +13,21 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
-import type { InboxState } from '@deepseek-ai/dsh-agent/types'
-import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { InboxState, ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
+import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  DraftAttachmentId, DraftAttachmentSerializationResult, DraftInitializationOptions, DraftInitializationResult, InputTriggerController,
-  SessionInputResolver, SessionInput, SubmitOutcome,
+  DraftAttachmentId, DraftAttachmentSerializationResult, DraftInitializationOptions, DraftInitializationResult,
+  InputTriggerController, SessionInputResolver, SessionInput, SubmitOutcome,
 } from '../contract/input.ts'
-import type { ComposerKeyboard } from '../contract/draft-editor.ts'
+import type { ComposerKeyboard, DraftSnapshot } from '../contract/draft-editor.ts'
+import type { ComposerBlocks } from '../contract/composer-blocks.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
 import type { PopupDismissFace } from './facade.ts'
 import { SessionInputShell } from './facade.ts'
 import { reportMessageSubmission } from './submission-analytics.ts'
-import { readConversationDraft } from '../stores.ts'
+import {
+  clearPersistedConversationDraft, readConversationDraft, readPersistedConversationDraftSessionIds,
+} from '../stores.ts'
 
 /** Structural command face for per-session popup resolution. */
 interface CommandFace {
@@ -40,12 +42,14 @@ interface InputTriggerServiceFace {
 
 /** Attachment-send face resolved lazily to keep hub/service construction acyclic. */
 interface ConversationAttachmentFace {
+  readonly blocks: ComposerBlocks
   sendSession(
     session: SessionFace,
     text: string,
     attachmentIds: readonly DraftAttachmentId[],
     mode: InputSubmitMode,
     signal?: AbortSignal,
+    accept?: () => void,
   ): Promise<SubmitOutcome>
   serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
   releaseDraftAttachment(id: DraftAttachmentId): void
@@ -54,6 +58,8 @@ interface ConversationAttachmentFace {
 /** Session-addressed input facade registry (SessionInputResolver face + composer-layer extras). */
 export class InputHub implements SessionInputResolver {
   private readonly shells = new WeakMap<SessionBinding, SessionInputShell>()
+  /** Sessions with saved non-empty drafts remain reachable while their shell is not selected. */
+  readonly draftSessionIds: SnapshotStore<ReadonlySet<SessionId>>
 
   /**
    * @param ctx - client root context (services resolved lazily per call — boot order stays free).
@@ -62,7 +68,14 @@ export class InputHub implements SessionInputResolver {
   constructor(
     private readonly rootCtx: Context,
     private readonly t: TranslateNS<'conversation'>,
-  ) {}
+    sharedDraftSessionIds?: SnapshotStore<ReadonlySet<SessionId>>,
+  ) {
+    this.draftSessionIds = sharedDraftSessionIds
+      ?? createSnapshotStore(readPersistedConversationDraftSessionIds())
+    if (sharedDraftSessionIds !== undefined) {
+      this.draftSessionIds.set(readPersistedConversationDraftSessionIds())
+    }
+  }
 
   /**
    * Resolve the facade for one session-scope ctx (SessionInputResolver face).
@@ -87,6 +100,23 @@ export class InputHub implements SessionInputResolver {
   }
 
   /**
+   * Delete the unsent draft for one non-current Session without deleting its Host record.
+   * @param sessionId - Session whose cached draft should be cleared.
+   */
+  deleteDraft(sessionId: SessionId): void {
+    const binding = this.sessions().binding(sessionId)
+    const shell = binding === undefined ? undefined : this.shells.get(binding)
+    if (shell !== undefined) {
+      const result = shell.requestDraftInitialization({ prompt: '', clearPreviousDraft: true })
+      if (result === 'blocked') {
+        throw new Error(`conversation.input.deleteDraft: Session "${sessionId}" is busy`)
+      }
+    }
+    clearPersistedConversationDraft(sessionId)
+    this.setDraftPresence(sessionId, false)
+  }
+
+  /**
    * Resolve the resident shell for an already-retained, addressable Session binding.
    * Draft import completes before return. The Session scope owns input listeners,
    * the inject-managed catalog subscription, and shell teardown.
@@ -104,6 +134,7 @@ export class InputHub implements SessionInputResolver {
         const model = session.projections.faceOf('modelSelection').getSnapshot() as ModelSelectionProjection | undefined
         const plan = session.projections.faceOf('plan').getSnapshot() as PlanProjection | undefined
         const goal = session.projections.faceOf('goal').getSnapshot() as GoalProjection | null | undefined
+        const agentPreset = session.projections.faceOf('agentPreset').getSnapshot()
         const selection = model?.next ?? model?.lastUsed
         return Object.freeze({
           ...state.blank ? {} : { sessionId: state.sessionId },
@@ -113,13 +144,22 @@ export class InputHub implements SessionInputResolver {
           }) },
           runMode: plan?.active ? 'plan' : goal?.goal.phase === 'active' ? 'goal' : 'default',
           running: state.running,
+          newSession: state.blank,
+          ...typeof agentPreset === 'string' ? { agentPreset } : {},
         })
       },
       messageSubmitted: (submission) => { reportMessageSubmission(this.rootCtx, submission) },
       inputTriggers: () => this.controller(actx),
       popup: () => this.popup(actx),
       inbox: session.projections.faceOf('inbox') as ObservableSnapshot<InboxState | undefined>,
-      defaultSink: (text, attachmentIds, mode, signal) => this.sink(session, text, attachmentIds, mode, signal),
+      defaultSink: (text, attachmentIds, mode, signal, accept) => this.sink(session, text, attachmentIds, mode, signal, accept),
+      quoteRemoveLabel: () => this.t('quote.remove'),
+      quoteInsertionAllowed: () => {
+        const state = session.getSnapshot()
+        return !state.removed && (state.subagent === null
+          || (state.subagent.address.mode === 'continuable' && state.subagent.parentAvailable === true))
+          && this.conversation().blocks.storeFor(session.sessionId).getSnapshot() === undefined
+      },
       steerQueue: () => { void this.steerQueue(session, shell) },
       commandAttachments: {
         serialize: async (ids) => {
@@ -167,8 +207,32 @@ export class InputHub implements SessionInputResolver {
         return () => { shell.refreshLexiconSubscription() }
       }, 'conversation.input: reference catalogs')
     })
-    shell.setDraft(readConversationDraft(binding.sessionId))
+    const draft = readConversationDraft(binding.sessionId)
+    shell.setDraft(draft)
+    this.setDraftPresence(binding.sessionId, draft.text !== '' || draft.references.length > 0 || draft.command !== undefined)
     return shell
+  }
+
+  /**
+   * Bind the persistent writer and keep the navigation-visible draft index in sync.
+   * @param sessionId - draft owner.
+   * @param write - per-Session Conversation store writer.
+   * @returns the unbind disposer.
+   */
+  bindDraftPersistence(sessionId: SessionId, write: (draft: DraftSnapshot) => void): () => void {
+    return this.shell(sessionId).bindDraftPersistence((draft) => {
+      write(draft)
+      this.setDraftPresence(sessionId, draft.text !== '' || draft.references.length > 0 || draft.command !== undefined)
+    })
+  }
+
+  private setDraftPresence(sessionId: SessionId, present: boolean): void {
+    const current = this.draftSessionIds.getSnapshot()
+    if (current.has(sessionId) === present) return
+    const next = new Set(current)
+    if (present) next.add(sessionId)
+    else next.delete(sessionId)
+    this.draftSessionIds.set(next)
   }
 
   /**
@@ -225,10 +289,10 @@ export class InputHub implements SessionInputResolver {
   }
 
   /**
-   * Default sink: optimistic clear + prompt. The session is always a real
-   * host entity (materialized when its workspace was picked), so there is
-   * exactly one path; a failed first prompt is an ordinary prompt failure
-   * (banner via promptError, draft restored only while untouched).
+   * Default sink: prompt while the composer holds the sent draft. The session
+   * is always a real host entity (materialized when its workspace was picked),
+   * so there is exactly one path; a refused or failed prompt is an ordinary
+   * prompt failure (banner via promptError, draft kept in the composer).
    */
   private sink(
     session: SessionFace,
@@ -236,9 +300,10 @@ export class InputHub implements SessionInputResolver {
     attachmentIds: readonly DraftAttachmentId[],
     mode: InputSubmitMode,
     signal: AbortSignal,
+    accept: () => void,
   ): Promise<SubmitOutcome> {
     if (text === '' && attachmentIds.length === 0) return Promise.resolve({ kind: 'success' })
-    return this.conversation().sendSession(session, text, attachmentIds, mode, signal)
+    return this.conversation().sendSession(session, text, attachmentIds, mode, signal, accept)
   }
 
   /**

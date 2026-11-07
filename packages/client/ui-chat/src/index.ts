@@ -2,7 +2,7 @@
 import type {} from '@deepseek-ai/dsh-settings'
 
 import type { Volatile, Context } from '@deepseek-ai/cordis'
-import type { ChatSettings, CollapseTiming, LinkOpening, PerformanceUsageMode } from './chat-settings.ts'
+import type { ChatSettings, CollapseTiming, FoldedReplies, LinkOpening, PerformanceUsageMode } from './chat-settings.ts'
 import z from '@deepseek-ai/schemastery'
 import { TRANSCRIPT_VIEW_FIELD } from './chat-settings.ts'
 
@@ -20,21 +20,27 @@ export interface Config {
   transcriptView: Volatile<ChatSettings['transcriptView']>
   /** When completed work details return to their historical presentation. */
   collapseTiming: Volatile<CollapseTiming>
+  /** Assistant replies kept visible while a completed Turn folds its process. */
+  foldedReplies: Volatile<FoldedReplies>
   /** Performance and usage detail level. */
   performanceUsage: Volatile<PerformanceUsageMode>
   /** Default destination for Chat HTTP(S) links. */
   linkOpening: Volatile<LinkOpening>
   /** Background-only sounds for task completion and approval requests. */
   notificationSounds: Volatile<boolean>
+  /** Peak volume percentage for background notification sounds. */
+  notificationSoundVolume: Volatile<number>
 }
 
 /** Live preferences projected to the browser. */
 export const Config = z.object({
   [TRANSCRIPT_VIEW_FIELD]: ChatSettingsFields[TRANSCRIPT_VIEW_FIELD].volatile(),
   collapseTiming: ChatSettingsFields.collapseTiming.volatile(),
+  foldedReplies: ChatSettingsFields.foldedReplies.volatile(),
   performanceUsage: ChatSettingsFields['performanceUsage'].volatile(),
   linkOpening: ChatSettingsFields.linkOpening.volatile(),
   notificationSounds: ChatSettingsFields.notificationSounds.volatile(),
+  notificationSoundVolume: ChatSettingsFields.notificationSoundVolume.volatile(),
 })
 
 /** Host preferences are consumed through the configuration form projection.

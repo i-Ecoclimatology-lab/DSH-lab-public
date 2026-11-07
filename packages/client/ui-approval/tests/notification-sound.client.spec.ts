@@ -47,10 +47,13 @@ describe('notification sounds', () => {
 
     playNotificationSound('complete')
     expect(context.oscillator.frequency.value).toBe(880)
+    expect(context.gain.gain.exponentialRampToValueAtTime).toHaveBeenNthCalledWith(1, 0.14, 10.025)
     expect(context.oscillator.start).toHaveBeenCalledOnce()
     context.oscillator.start.mockClear()
-    playNotificationSound('approval')
+    playNotificationSound('approval', true, 300)
     expect(context.oscillator.start).toHaveBeenCalledTimes(2)
+    expect(context.gain.gain.exponentialRampToValueAtTime.mock.calls[4]?.[0]).toBeCloseTo(0.21)
+    expect(context.gain.gain.exponentialRampToValueAtTime.mock.calls[4]?.[1]).toBe(10.215)
     dispose()
   })
 

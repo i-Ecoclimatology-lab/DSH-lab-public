@@ -56,6 +56,38 @@ export function readConversationDraft(sessionId: SessionId): DraftSnapshot {
 }
 
 /**
+ * Clear only a persisted Session draft while keeping its selected View.
+ * @param sessionId - Session-scoped persistence suffix.
+ */
+export function clearPersistedConversationDraft(sessionId: SessionId): void {
+  createConversationStore().create(sessionId).actions.setDraft('')
+}
+
+/**
+ * Read Session ids that currently have saved, non-empty drafts.
+ * @returns Session ids whose saved input should remain reachable in navigation.
+ */
+export function readPersistedConversationDraftSessionIds(): ReadonlySet<SessionId> {
+  const sessionIds = new Set<SessionId>()
+  if (typeof localStorage === 'undefined') return sessionIds
+  const prefix = `${CONVERSATION_STORE_KEY}.`
+  try {
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index)
+      if (key === null || !key.startsWith(prefix)) continue
+      const suffix = key.slice(prefix.length)
+      if (suffix === '') continue
+      const sessionId = suffix as SessionId
+      const draft = readConversationDraft(sessionId)
+      if (draft.text !== '' || draft.references.length > 0 || draft.command !== undefined) sessionIds.add(sessionId)
+    }
+  } catch (_error: unknown) {
+    // Unavailable browser storage has no discoverable saved drafts.
+  }
+  return sessionIds
+}
+
+/**
  * Read the persisted View preference before the Slot store is materialized.
  * @param sessionId - Session-scoped persistence suffix.
  * @returns the preferred View id, or null when storage has no usable value.

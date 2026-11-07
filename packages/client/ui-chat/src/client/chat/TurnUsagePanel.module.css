@@ -62,6 +62,13 @@ button.trigger[aria-expanded='true'] {
   color: var(--dsw-alias-label-tertiary);
 }
 
+@media (hover: hover) {
+  .trigger:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-tertiary);
+  }
+}
+
 /* Narrow viewport: the pills collapse to bare icons with the sibling
    `.action` geometry (28px circle, 6px padding, centered glyph); the
    label-padding rebate no longer applies, so the pair keeps the row's plain

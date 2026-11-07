@@ -7,11 +7,13 @@ import type { ChatSettings } from '../chat-settings.ts'
 export class NotificationSoundPolicy {
   private readonly unsubscribe: () => void
   readonly enabled = createSnapshotStore(true)
+  readonly volumePercent = createSnapshotStore(200)
 
   constructor(private readonly host: ConfigForm<ChatSettings>) {
     const adopt = (): void => {
-      const accepted = host.getSnapshot().value?.notificationSounds
-      if (accepted !== undefined) this.enabled.set(accepted)
+      const settings = host.getSnapshot().value
+      if (settings?.notificationSounds !== undefined) this.enabled.set(settings.notificationSounds)
+      if (settings?.notificationSoundVolume !== undefined) this.volumePercent.set(settings.notificationSoundVolume)
     }
     this.unsubscribe = host.subscribe(adopt)
     adopt()
@@ -24,6 +26,14 @@ export class NotificationSoundPolicy {
     this.enabled.set(enabled)
     void this.host.set('notificationSounds', enabled).catch((error: unknown) => {
       console.warn('ui-chat: could not save notification sound preference', error)
+    })
+  }
+
+  setVolumePercent(volumePercent: number): void {
+    if (volumePercent === this.volumePercent.getSnapshot()) return
+    this.volumePercent.set(volumePercent)
+    void this.host.set('notificationSoundVolume', volumePercent).catch((error: unknown) => {
+      console.warn('ui-chat: could not save notification sound volume', error)
     })
   }
 }
