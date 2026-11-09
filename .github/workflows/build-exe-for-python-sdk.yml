@@ -26,6 +26,11 @@ on:
         type: boolean
         required: false
         default: false
+      enforce_pypi_limit:
+        description: Enforce PyPI's 100 MB per-file wheel limit.
+        type: boolean
+        required: false
+        default: true
     secrets:
       DEEPSEEK_API_KEY_EXTERNAL:
         description: Real DeepSeek API key for trusted installed-wheel pull-request tests.
@@ -40,6 +45,11 @@ on:
         type: string
         required: false
         default: ''
+      enforce_pypi_limit:
+        description: Enforce PyPI's 100 MB per-file wheel limit.
+        type: boolean
+        required: false
+        default: true
 
 concurrency:
   # Keep the called workflow distinct from its caller's concurrency group;
@@ -87,6 +97,12 @@ jobs:
           print(f"repository-version={repository_version}")
           print(f"version={wheel_version}")
           PY
+
+      - name: Require PyPI size enforcement for release builds
+        if: inputs.release && !inputs.enforce_pypi_limit
+        run: |
+          echo "::error::Release builds must enforce PyPI's single-file wheel limit."
+          exit 1
 
       - name: Compute matrix from targets input
         id: plan
@@ -318,6 +334,7 @@ jobs:
           --platform "${{ steps.runtime-posix.outputs.platform || steps.runtime-windows.outputs.platform }}"
           --runtime-exe "${{ steps.runtime-posix.outputs.exe || steps.runtime-windows.outputs.exe }}"
           --output-dir dist-python
+          ${{ inputs.enforce_pypi_limit && '--enforce-pypi-limit' || '--no-enforce-pypi-limit' }}
 
       - uses: actions/download-artifact@v8.0.1
         with:

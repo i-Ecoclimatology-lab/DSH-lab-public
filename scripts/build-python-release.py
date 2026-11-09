@@ -66,6 +66,12 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--platform", choices=tuple(PLATFORMS))
     parser.add_argument("--runtime-exe", type=Path)
+    parser.add_argument(
+        "--enforce-pypi-limit",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="require the wheel to fit PyPI's 100 MB per-file limit",
+    )
     args = parser.parse_args()
     version = repository_version()
     validate_release_tag(args.tag, version)
@@ -93,7 +99,13 @@ def main() -> None:
         subprocess.run(command, cwd=ROOT, env=None if environment is None else {**os.environ, **environment}, check=True)
     if not expected.is_file():
         raise RuntimeError(f"build did not produce expected wheel: {expected}")
-    verify_wheel(expected, args.package, wheel_version, None if args.platform is None else PLATFORMS[args.platform])
+    verify_wheel(
+        expected,
+        args.package,
+        wheel_version,
+        None if args.platform is None else PLATFORMS[args.platform],
+        enforce_pypi_limit=args.enforce_pypi_limit,
+    )
     print(expected)
 
 
@@ -234,8 +246,10 @@ def verify_wheel(
     package: str,
     version: str,
     platform: tuple[str, str] | None,
+    *,
+    enforce_pypi_limit: bool = True,
 ) -> None:
-    if wheel.stat().st_size > 100_000_000:
+    if enforce_pypi_limit and wheel.stat().st_size > 100_000_000:
         raise RuntimeError(f"{wheel} is {wheel.stat().st_size} bytes and exceeds the PyPI single-file limit of 100000000 bytes")
     expected_tag = "py3-none-any" if platform is None else f"py3-none-{platform[0]}"
     expected_distribution = SDK_DISTRIBUTION if package == "sdk" else RUNTIME_DISTRIBUTION

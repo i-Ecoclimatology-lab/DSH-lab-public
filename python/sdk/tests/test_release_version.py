@@ -197,3 +197,51 @@ def test_wheel_verification_rejects_oversized_artifacts(tmp_path: Path) -> None:
         output.truncate(100_000_001)
     with pytest.raises(RuntimeError, match="PyPI single-file limit"):
         build_python_release.verify_wheel(wheel, "runtime", "1.2.3", ("win_amd64", "runtime.exe"))
+
+
+def test_wheel_verification_can_skip_only_the_pypi_size_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    wheel = tmp_path / "runtime.whl"
+    platform = ("win_amd64", "deepseek-harness-sdk-runtime-win-x64.exe")
+    runtime = "deepseek_harness_runtime/runtime/"
+    dist_info = "deepseek_harness_runtime_bin-1.2.3.dist-info/"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(
+            f"{dist_info}WHEEL",
+            "Tag: py3-none-win_amd64\n",
+        )
+        archive.writestr(
+            f"{dist_info}METADATA",
+            "Name: deepseek-harness-runtime-bin\n"
+            "Version: 1.2.3\n"
+            "License-Expression: MIT\n"
+            "License-File: LICENSE\n"
+            "License-File: THIRD_PARTY_NOTICES.md\n",
+        )
+        archive.writestr(f"{runtime}{platform[1]}", b"runtime")
+        archive.writestr(f"{runtime}deepseek-harness-sdk-runtime-win-x64-rg.exe", b"ripgrep")
+        archive.writestr(f"{runtime}win-x64/resource.txt", b"resource")
+        archive.writestr(
+            f"{runtime}win-x64/downloads.json",
+            json.dumps({"target": "win-x64", "identity": "a" * 64, "office": [{}], "pnpm": {}}),
+        )
+        for office in ("docx", "pptx", "xlsx"):
+            archive.writestr(f"{runtime}win-x64/office-skills/office-{office}/SKILL.md", "# Skill\n")
+
+    original_stat = Path.stat
+
+    def report_oversized(path: Path, *args: object, **kwargs: object) -> object:
+        if path == wheel:
+            return SimpleNamespace(st_size=100_000_001)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", report_oversized)
+    build_python_release.verify_wheel(
+        wheel,
+        "runtime",
+        "1.2.3",
+        platform,
+        enforce_pypi_limit=False,
+    )

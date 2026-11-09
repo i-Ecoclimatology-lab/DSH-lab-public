@@ -60,6 +60,9 @@ jobs:
     with:
       targets: node24-linux-x64,node24-win-x64
       ci: true
+      # DSH-lab distributes wheels internally; keep all smoke tests but apply
+      # the PyPI-only file-size limit only in the upstream publisher repository.
+      enforce_pypi_limit: ${{ github.repository == 'deepseek-ai/deepseek-harness' }}
     secrets:
       DEEPSEEK_API_KEY_EXTERNAL: ${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}
 
