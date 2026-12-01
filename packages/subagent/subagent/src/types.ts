@@ -9,7 +9,7 @@
  * @module @deepseek-ai/dsh-subagent/types
  */
 
-import type { Agent, AgentOptions } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentOptions, ModelSelection } from '@deepseek-ai/dsh-agent'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { ContentBlock, MessageId } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
@@ -275,6 +275,13 @@ export interface SubagentResult {
   readonly diagnostic?: string
   /** Why the run ended. A non-`completed` reason means `output` may be partial. */
   readonly stopReason: SubagentStopReason
+  /**
+   * The route the child's last step ran on, when its backend can name one. A
+   * local child reports the selection its Agent recorded; external backends
+   * that cannot observe a route leave this absent rather than guessing. The
+   * settlement notice states it so the parent never infers which model ran.
+   */
+  readonly route?: Readonly<ModelSelection>
 }
 
 /**

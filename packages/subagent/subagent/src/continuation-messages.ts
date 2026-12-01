@@ -4,7 +4,7 @@
  * @module @deepseek-ai/dsh-subagent/continuation-messages
  */
 
-import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { Agent, ModelSelection } from '@deepseek-ai/dsh-agent'
 import { boundContextSummary, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
@@ -101,30 +101,39 @@ export function withContinuableReturnGuidance(
  * @param childId - the durable child the parent knows by id.
  * @param stopReason - how the child's last ordinary turn ended.
  * @param continuable - whether the child accepts a later message.
+ * @param route - the route the child actually ran on, when its backend named one.
  * @returns the model-facing opening line of the settlement notice.
  */
-function settlementSummary(childId: SessionId, stopReason: SubagentResult['stopReason'], continuable: boolean): string {
+function settlementSummary(
+  childId: SessionId,
+  stopReason: SubagentResult['stopReason'],
+  continuable: boolean,
+  route: Readonly<ModelSelection> | undefined,
+): string {
   const subject = `Background subagent ${childId}`
+  // The route is stated before the ending so a reader cannot report a finished
+  // task without also seeing which model ran it.
+  const ranOn = route === undefined ? '' : ` It ran on ${route.provider}/${route.model}.`
   switch (stopReason) {
     case 'completed':
-      return continuable
+      return (continuable
         ? `${subject} finished and will do no further work unless you send it more.`
-        : `${subject} finished. It cannot receive follow-up messages.`
+        : `${subject} finished. It cannot receive follow-up messages.`) + ranOn
     case 'aborted':
-      return `${subject} was stopped before it finished.`
+      return `${subject} was stopped before it finished.${ranOn}`
     case 'max-tokens':
-      return `${subject} ran out of room before it finished.`
+      return `${subject} ran out of room before it finished.${ranOn}`
     // A pre-step rejection — a hook deny, a policy plugin — discarded input
     // the child had claimed, so the parent must not treat the task as done.
     case 'refusal':
-      return `${subject} declined the task.`
+      return `${subject} declined the task.${ranOn}`
     case 'error':
-      return `${subject} failed before it finished.`
+      return `${subject} failed before it finished.${ranOn}`
     /* v8 ignore next 4 -- `SubagentResult['stopReason']` is merge-extensible, so this arm
      * needs a backend that adds a variant; an unnameable ending is reported as unfinished
      * rather than silently as success. */
     default:
-      return `${subject} ended abnormally (${String(stopReason)}) before it finished.`
+      return `${subject} ended abnormally (${String(stopReason)}) before it finished.${ranOn}`
   }
 }
 
@@ -143,7 +152,7 @@ export function createSettlementMessage(
   continuable = true,
   omitClosingText = false,
 ): ReturnType<typeof createUserMessage> {
-  const summary = settlementSummary(childId, terminal.stopReason, continuable)
+  const summary = settlementSummary(childId, terminal.stopReason, continuable, terminal.route)
   // Parent providers receive this notice as a user message and may reject
   // nontext assistant blocks. Keep this conversion local so SDK/UI consumers
   // retain the complete child output.

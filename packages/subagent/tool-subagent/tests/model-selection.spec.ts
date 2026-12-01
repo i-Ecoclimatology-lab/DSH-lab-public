@@ -52,6 +52,36 @@ describe('dsh-tool-subagent model selection', () => {
       .toThrow('requires non-empty provider and model ids')
   })
 
+  it('names the allowed routes and the near miss a typed id most likely meant', () => {
+    const policy = {
+      routes: [
+        { provider: 'github-copilot', model: 'gpt-6.1-sol' },
+        { provider: 'github-copilot', model: 'gpt-6-luna' },
+      ],
+    }
+    const parent = { provider: 'bailian-tpp', model: 'deepseek-v4.1-flash' }
+    const attempt = (model: string): string => {
+      try {
+        assertAllowedModelSelection(policy, parent, { provider: 'github-copilot', model }, { provider: 'github-copilot', model })
+        return ''
+      } catch (error: unknown) {
+        return (error as Error).message
+      }
+    }
+
+    // A display name transcribed without its suffix must not read as "the
+    // preference is unusable": the message names the route that exists.
+    const mistyped = attempt('gpt-6.1')
+    expect(mistyped).toContain('is not allowed for this Session')
+    expect(mistyped).toContain('closest allowed route: github-copilot/gpt-6.1-sol')
+    expect(mistyped).toContain('allowed routes: github-copilot/gpt-6.1-sol, github-copilot/gpt-6-luna')
+
+    // An unrelated id still lists the catalog without inventing a near miss.
+    const unrelated = attempt('grok-4.7')
+    expect(unrelated).not.toContain('closest allowed route')
+    expect(unrelated).toContain('allowed routes: github-copilot/gpt-6.1-sol')
+  })
+
   it('allows pure inheritance but rejects explicit values outside a Session allowlist', () => {
     const policy = {
       routes: [{ provider: 'alpha', model: 'allowed-model' }],

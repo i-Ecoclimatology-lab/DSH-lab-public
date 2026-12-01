@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-11-29-subagent-settlement-route.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-29-subagent-settlement-route.md
+/agent-note-subagent-settlement-states-the-route-it-ran-on:
+  en: 4756889a1e84a009
+  zh: 08cfdb5dd32a95e2
+/agent-note-subagent-settlement-states-the-route-it-ran-on/problem:
+  en: b6a73c753c63fede
+  zh: edc4e2e2743fd114
+/agent-note-subagent-settlement-states-the-route-it-ran-on/decision:
+  en: 367d507b5ea7b123
+  zh: 5acfd1210feea6d6
+/agent-note-subagent-settlement-states-the-route-it-ran-on/alternatives-considered:
+  en: f540b910751f9d92
+  zh: 4f976e9b19b6fb21
+/agent-note-subagent-settlement-states-the-route-it-ran-on/consequences:
+  en: eaa64281b1eb7eff
+  zh: b0a93d0cb8647e39

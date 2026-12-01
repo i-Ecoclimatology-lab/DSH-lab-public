@@ -155,7 +155,34 @@ export function assertAllowedModelSelection(
   throw new Error(`child LLM route "${provider}/${model}" is not allowed for this Session`
     + (policy === undefined
       ? '; without a recorded model-selection policy, explicit selection (including reasoning_effort) is limited to the parent route'
-      : ''))
+        + ` (${parentOptions.provider}/${parentOptions.model})`
+      : allowedRouteRemedy(policy, provider, model)))
+}
+
+/** How many allowed routes one rejection message lists before summarizing the rest. */
+const ALLOWED_ROUTE_LIST_LIMIT = 20
+
+/**
+ * Name the routes the caller may use, and the one a mistyped id most likely
+ * meant. A rejection that only says "not allowed" leaves a caller that
+ * transcribed a display name to guess; naming the near miss lets it correct the
+ * route in the same turn instead of reporting the preference as unusable.
+ * @param policy - Session allowlist that refused the route.
+ * @param provider - requested provider route.
+ * @param model - requested model id.
+ * @returns semicolon-prefixed remedy text.
+ */
+function allowedRouteRemedy(policy: ModelSelectionPolicy, provider: string, model: string): string {
+  const ids = policy.routes.map(route => `${route.provider}/${route.model}`)
+  const near = policy.routes
+    .filter(route => route.model !== model && (route.model.startsWith(model) || model.startsWith(route.model)))
+    .sort((left, right) => Number(right.provider === provider) - Number(left.provider === provider))
+    .slice(0, 3)
+    .map(route => `${route.provider}/${route.model}`)
+  const listed = ids.slice(0, ALLOWED_ROUTE_LIST_LIMIT).join(', ')
+    + (ids.length > ALLOWED_ROUTE_LIST_LIMIT ? `, +${String(ids.length - ALLOWED_ROUTE_LIST_LIMIT)} more` : '')
+  return (near.length === 0 ? '' : `; closest allowed route${near.length === 1 ? '' : 's'}: ${near.join(', ')}`)
+    + (ids.length === 0 ? '; this Session allows no explicit child route' : `; allowed routes: ${listed}`)
 }
 
 /**

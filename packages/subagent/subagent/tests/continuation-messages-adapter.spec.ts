@@ -79,7 +79,7 @@ it('continues the parent through default Messages after a reasoning-bearing cont
     expect(requests.map(request => request.path)).toEqual(['/anthropic/v1/messages', '/anthropic/v1/messages'])
     const notice = parent.session.deriveMessages().find(message => message.source.kind === 'subagent-settled')
     const closingContent = [
-      { type: 'text', text: `Background subagent ${started.childId} finished and will do no further work unless you send it more.` },
+      { type: 'text', text: `Background subagent ${started.childId} finished and will do no further work unless you send it more. It ran on deepseek-official/deepseek-v4-flash.` },
       { type: 'text', text: 'Its closing message:' },
       { type: 'text', text: 'child answer' },
     ]

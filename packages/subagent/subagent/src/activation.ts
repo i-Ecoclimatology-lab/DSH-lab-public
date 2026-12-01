@@ -158,13 +158,16 @@ export function captureLocalResult(activation: LocalActivation): SubagentResult 
   const events = activation.handle.agent.session.snapshotEvents(activation.outputStart)
   const output = finalAssistantOutput(events) ?? []
   const stopReason = activation.failureAt === undefined ? epochStopReason(events) : 'error'
+  // The child's own recorded selection names the model that actually ran; the
+  // parent must never have to infer it from a label or a cost table.
+  const route = activation.handle.agent.model.current()
   const structured = activation.structured
   if (structured !== undefined) {
     const captured = structured.captured()
-    if (captured !== undefined) return { output, stopReason, structured: captured.value }
-    if (stopReason === 'completed') return { output, stopReason: 'error' }
+    if (captured !== undefined) return { output, stopReason, structured: captured.value, ...route === undefined ? {} : { route } }
+    if (stopReason === 'completed') return { output, stopReason: 'error', ...route === undefined ? {} : { route } }
   }
-  return { output, stopReason }
+  return { output, stopReason, ...route === undefined ? {} : { route } }
 }
 
 /** Serialize each durable child's delivery, release, and disposal. */

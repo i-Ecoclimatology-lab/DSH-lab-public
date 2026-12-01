@@ -2906,11 +2906,14 @@ describe('continuable settlement delivery', () => {
     const notice = settlementNotices(parent)[0]!
     expect(notice.sender).toBe(started.childId)
     expect(notice.text).toBe(
-      `Background subagent ${started.childId} finished and will do no further work unless you send it more.\nIts closing message:\nthe answer`,
+      `Background subagent ${started.childId} finished and will do no further work unless you send it more. It ran on mock/mock.\nIts closing message:\nthe answer`,
     )
     // The collapsed row states the outcome without the child's content.
-    expect(notice.summary).toBe(
-      `Background subagent ${started.childId} finished and will do no further work unless you send it more.`,
+    // The collapsed row keeps the outcome but not the content; the 120-character
+    // summary bound cuts the trailing route sentence, which the full notice and
+    // the Session log still carry.
+    expect(notice.summary).toContain(
+      `Background subagent ${started.childId} finished and will do no further work`,
     )
   })
 
@@ -2932,7 +2935,7 @@ describe('continuable settlement delivery', () => {
     // message, is left out.
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} finished and will do no further work unless you send it more.\n`
+      `Background subagent ${started.childId} finished and will do no further work unless you send it more. It ran on mock/mock.\n`
       + 'It sent you a message just before finishing, so its closing message is omitted.',
     )
   })
@@ -2962,7 +2965,7 @@ describe('continuable settlement delivery', () => {
 
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} finished and will do no further work unless you send it more.\nIts closing message:\nthe answer`,
+      `Background subagent ${started.childId} finished and will do no further work unless you send it more. It ran on mock/mock.\nIts closing message:\nthe answer`,
     )
   })
 
@@ -3001,7 +3004,7 @@ describe('continuable settlement delivery', () => {
 
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} finished and will do no further work unless you send it more.\nIts closing message:\nthe answer`,
+      `Background subagent ${started.childId} finished and will do no further work unless you send it more. It ran on mock/mock.\nIts closing message:\nthe answer`,
     )
   })
 
@@ -3046,7 +3049,7 @@ describe('continuable settlement delivery', () => {
 
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} finished and will do no further work unless you send it more.\n${ending}`,
+      `Background subagent ${started.childId} finished and will do no further work unless you send it more. It ran on mock/mock.\n${ending}`,
     )
   })
 
@@ -3057,7 +3060,7 @@ describe('continuable settlement delivery', () => {
 
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} ran out of room before it finished.\nIts closing message:\nhalf an ans`,
+      `Background subagent ${started.childId} ran out of room before it finished. It ran on mock/mock.\nIts closing message:\nhalf an ans`,
     )
   })
 
@@ -3075,7 +3078,7 @@ describe('continuable settlement delivery', () => {
 
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} declined the task.\nIt left no closing message.`,
+      `Background subagent ${started.childId} declined the task. It ran on mock/mock.\nIt left no closing message.`,
     )
   })
 
@@ -3105,7 +3108,7 @@ describe('continuable settlement delivery', () => {
     const child = await loadStoredSession(ctx.sessionPersistence, started.childId)
     expect(hasUserText(child.events, 'second task')).toBe(false)
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} failed before it finished.\nIts closing message:\nthe answer`,
+      `Background subagent ${started.childId} failed before it finished. It ran on mock/mock.\nIts closing message:\nthe answer`,
     )
   })
 
@@ -3140,7 +3143,7 @@ describe('continuable settlement delivery', () => {
     // task had finished.
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} was stopped before it finished.\nIts closing message:\nthe answer`,
+      `Background subagent ${started.childId} was stopped before it finished. It ran on mock/mock.\nIts closing message:\nthe answer`,
     )
   })
 
@@ -3166,7 +3169,7 @@ describe('continuable settlement delivery', () => {
     // that genuinely finished with no output.
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} was stopped before it finished.\nIt left no closing message.`,
+      `Background subagent ${started.childId} was stopped before it finished. It ran on mock/mock.\nIt left no closing message.`,
     )
   })
 
@@ -3192,7 +3195,7 @@ describe('continuable settlement delivery', () => {
 
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} was stopped before it finished.\nIt left no closing message.`,
+      `Background subagent ${started.childId} was stopped before it finished. It ran on mock/mock.\nIt left no closing message.`,
     )
   })
 
@@ -3233,7 +3236,7 @@ describe('continuable settlement delivery', () => {
     expect(hasUserText(child.session.snapshotEvents(), 'never runs')).toBe(false)
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} was stopped before it finished.\nIts closing message:\nthe answer`,
+      `Background subagent ${started.childId} was stopped before it finished. It ran on mock/mock.\nIts closing message:\nthe answer`,
     )
   })
 
@@ -3255,7 +3258,7 @@ describe('continuable settlement delivery', () => {
     await waitNoActivation(ctx, started.childId)
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} finished and will do no further work unless you send it more.\nIts closing message:\nthe answer`,
+      `Background subagent ${started.childId} finished and will do no further work unless you send it more. It ran on mock/mock.\nIts closing message:\nthe answer`,
     )
     await expect(started.result).resolves.toMatchObject({ stopReason: 'completed' })
     await expect(started.dispose()).rejects.toThrow('scope unwind failed')
@@ -3397,7 +3400,7 @@ describe('continuable settlement delivery', () => {
     // message when that parent is disposed next is pinned by the test below.
     expect(settlementNotices(parent)).toHaveLength(1)
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} was stopped before it finished.\nIt left no closing message.`,
+      `Background subagent ${started.childId} was stopped before it finished. It ran on mock/mock.\nIt left no closing message.`,
     )
     expect(parent.session.snapshotEvents().some(event => event.type === 'agent/inbox/spliced')).toBe(true)
     expect(parent.session.snapshotEvents().some(event => event.type === 'turn/start')).toBe(false)
