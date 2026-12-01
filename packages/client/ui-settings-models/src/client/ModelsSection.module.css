@@ -152,7 +152,7 @@
   padding: 2px 8px;
   border-radius: 6px;
   background: var(--dsw-alias-bg-module-platform);
-  font-family: var(--dsw-font-family-mono);
+  font-family: var(--ds-font-family-code);
   font-size: 14px;
   letter-spacing: 0.08em;
 }
@@ -161,7 +161,7 @@
   max-width: 100%;
   overflow-wrap: anywhere;
   color: var(--dsw-alias-label-secondary);
-  font-family: var(--dsw-font-family-mono);
+  font-family: var(--ds-font-family-code);
   user-select: text;
 }
 
