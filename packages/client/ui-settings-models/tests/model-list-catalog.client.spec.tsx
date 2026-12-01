@@ -112,3 +112,40 @@ it('restores inherited image input after a failed catalog read is retried manual
   expect(discover).toHaveBeenCalledTimes(2)
   expect(onChange).not.toHaveBeenCalled()
 })
+
+it('refreshes Copilot models on demand and adopts their advertised protocol', async () => {
+  const discover = vi.fn<ModelsOperations['discoverModels']>().mockResolvedValue({
+    kind: 'found',
+    models: [{
+      id: 'gpt-6.2',
+      name: 'GPT 6.2',
+      api: 'openai-responses',
+      contextWindow: 131_072,
+      maxTokens: 8192,
+    }],
+  })
+  const onChange = vi.fn()
+  render(<ModelListEditor
+    models={[]} onChange={onChange}
+    probe={{ settingsNs: 'llm-pi-ai', provider: 'github-copilot' }}
+    disabled={false} t={key => en[key]} onBusyChange={() => {}}
+    operations={operations(discover)}
+  />)
+
+  fireEvent.click(screen.getByRole('button', { name: en.fetchModels }))
+  const picker = await screen.findByRole('dialog', { name: en.fetchTitle })
+  expect(discover).toHaveBeenCalledWith('llm-pi-ai', {
+    provider: 'github-copilot',
+    refresh: true,
+  })
+  expect(within(picker).getByRole<HTMLInputElement>('checkbox', { name: 'gpt-6.2' }).checked).toBe(true)
+  fireEvent.click(within(picker).getByRole('button', { name: en.fetchAdopt }))
+
+  expect(onChange).toHaveBeenCalledExactlyOnceWith([{
+    id: 'gpt-6.2',
+    api: 'openai-responses',
+    name: 'GPT 6.2',
+    contextWindow: 131_072,
+    maxTokens: 8192,
+  }])
+})

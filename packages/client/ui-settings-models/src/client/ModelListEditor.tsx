@@ -139,6 +139,7 @@ function capacitySpelling(value: number | undefined): string {
 function adopt(candidate: LlmDiscoveredModel): ModelDraft {
   return {
     id: candidate.id,
+    ...candidate.api === undefined ? {} : { api: candidate.api },
     ...candidate.name === undefined ? {} : { name: candidate.name },
     ...candidate.contextWindow === undefined ? {} : { contextWindow: candidate.contextWindow },
     ...candidate.maxTokens === undefined ? {} : { maxTokens: candidate.maxTokens },
@@ -212,6 +213,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     try {
       const answer = await operations.discoverModels(probe.settingsNs, {
         ...probe.provider === undefined ? {} : { provider: probe.provider },
+        ...(probe.provider === 'github-copilot' ? { refresh: true } : {}),
         ...probe.baseURL === undefined || probe.baseURL.length === 0 ? {} : { baseURL: probe.baseURL },
         ...probe.api === undefined ? {} : { api: probe.api },
         ...probe.apiKey === undefined ? {} : { apiKey: probe.apiKey },

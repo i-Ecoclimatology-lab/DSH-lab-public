@@ -72,6 +72,7 @@ import type { ResolvedPiAiProviderProfile } from './config.ts'
 import { discoverModels } from './discovery.ts'
 import type { StoredModelDiscoveryProfile } from './discovery.ts'
 import { registerPiAiFlows } from './login.ts'
+import { createModels } from './models.ts'
 import { providerDefaultsOf } from './provider-data.ts'
 import type { PiAiRequestHeaderContext } from './types.ts'
 
@@ -287,10 +288,21 @@ export function apply(ctx: Context, config: Config): void {
   ): StoredModelDiscoveryProfile | undefined => {
     if (provider === undefined) return undefined
     const profile = profiles().get(provider)
-    if (profile === undefined) return undefined
+    if (profile === undefined && provider !== 'github-copilot') return undefined
     return {
-      headers: profile.headers,
-      resolveApiKey: () => resolveApiKey(provider, profile),
+      headers: profile?.headers,
+      resolveApiKey: () => profile === undefined ? Promise.resolve(undefined) : resolveApiKey(provider, profile),
+      ...(provider === 'github-copilot' ? {
+        resolveCopilotToken: async () => {
+          const copilot = catalogProvider('github-copilot')
+          if (copilot === undefined) {
+            throw new LlmError('llm-pi-ai: the installed catalog does not contain GitHub Copilot', 'DISCOVERY_FAILED')
+          }
+          const models = createModels(auth)
+          models.setProvider(copilot)
+          return (await models.getAuth('github-copilot'))?.auth.apiKey
+        },
+      } : {}),
     }
   }
   // Interrogating an endpoint is a configuration-time action over a draft, so

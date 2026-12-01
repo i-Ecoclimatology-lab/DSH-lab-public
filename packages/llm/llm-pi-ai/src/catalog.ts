@@ -604,6 +604,8 @@ function assertOfferedCompatFields(
 export interface PiAiModelProfile {
   /** Model id sent to the provider and accepted by {@link GenerateOptions.model}. */
   id: string
+  /** Wire protocol for this model; catalog routes may mix protocols when the installed provider supports them. */
+  api?: string
   /** Display name for selectors; defaults to the catalog name, then the id. */
   name?: string
   /** Maximum combined request and response context in tokens. */
@@ -915,7 +917,15 @@ export function resolveRouteModels(
     if (seen.has(entry.id)) invalid(provider, `lists model "${entry.id}" more than once`)
     seen.add(entry.id)
     const base = defaults.get(entry.id)
-    const api = request.api ?? base?.api ?? routeApi
+    if (entry.api !== undefined) {
+      if (request.api !== undefined) {
+        invalid(provider, `model "${entry.id}" sets api beside the route api; remove the model api or route api`)
+      }
+      if (defaults.size === 0 || ![...defaults.values()].some(model => model.api === entry.api)) {
+        invalid(provider, `model "${entry.id}" api "${entry.api}" is not supported by the installed provider`)
+      }
+    }
+    const api = entry.api ?? request.api ?? base?.api ?? routeApi
     if (api === undefined) {
       invalid(provider, `model "${entry.id}" needs an api; the installed catalog does not describe it, so set the`
         + ' route\'s api to the wire protocol its endpoint speaks')

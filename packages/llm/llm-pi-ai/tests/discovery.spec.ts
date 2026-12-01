@@ -1,14 +1,20 @@
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import LocalCredentialProvider from '@deepseek-ai/dsh-credentials-local'
 import LlmRuntime, { userAgent } from '@deepseek-ai/dsh-llm'
 import * as LlmPiAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
+import { credentialStoreFrom } from '../src/auth.ts'
 import { discoverModels } from '../src/discovery.ts'
 
 const servers: Server[] = []
+const credentialDirs: string[] = []
+const credentialContexts: Context[] = []
 /** Credential variables a test set, cleared so the next one starts unset. */
 const touchedEnv: string[] = []
 
@@ -17,6 +23,8 @@ afterEach(async () => {
   // below installs one.
   vi.unstubAllGlobals()
   for (const name of touchedEnv.splice(0)) Reflect.deleteProperty(process.env, name)
+  await Promise.all(credentialContexts.splice(0).map(ctx => ctx.fiber.dispose()))
+  await Promise.all(credentialDirs.splice(0).map(dir => rm(dir, { recursive: true, force: true })))
   await Promise.all(servers.splice(0).map(server => new Promise(resolve => server.close(resolve))))
 })
 
@@ -73,7 +81,184 @@ async function harness(): Promise<Context> {
   return ctx
 }
 
+/** A real Host composition carrying a signed-in Copilot OAuth grant. */
+async function signedInCopilotHarness(): Promise<Context> {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-copilot-discovery-'))
+  credentialDirs.push(dir)
+  const ctx = new Context()
+  credentialContexts.push(ctx)
+  await ctx.plugin(LlmRuntime)
+  await ctx.plugin(LocalCredentialProvider, { path: join(dir, '.credentials.yaml'), watch: false })
+  await ctx.plugin(LlmPiAi, {})
+  await credentialStoreFrom(ctx).modify('github-copilot', () => Promise.resolve({
+    type: 'oauth' as const,
+    access: 'host-only-token',
+    refresh: 'refresh-token',
+    expires: Date.now() + 60 * 60 * 1000,
+  }))
+  return ctx
+}
+
 describe('catalog-route model discovery', () => {
+  it('keeps ordinary Copilot discovery on the installed catalog without network access', async () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+
+    const models = await discoverModels({ provider: 'github-copilot' })
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(models.length).toBeGreaterThan(0)
+  })
+
+  it('uses the Host-stored OAuth grant and returns only safe model metadata', async () => {
+    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
+      data: [{
+        id: 'gpt-6.2',
+        name: 'GPT 6.2',
+        model_picker_enabled: true,
+        supported_endpoints: ['/v1/responses'],
+      }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetch)
+    const ctx = await signedInCopilotHarness()
+
+    const models = await ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'github-copilot',
+      refresh: true,
+    })
+
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('authorization'))
+      .toBe('Bearer host-only-token')
+    expect(models).toEqual([{ id: 'gpt-6.2', name: 'GPT 6.2', api: 'openai-responses' }])
+    expect(JSON.stringify(models)).not.toContain('host-only-token')
+  })
+
+  it('fetches the account-scoped Copilot catalog only on an explicit refresh', async () => {
+    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
+      data: [
+        {
+          id: 'gpt-6.2',
+          name: 'GPT 6.2',
+          model_picker_enabled: true,
+          policy: { state: 'enabled' },
+          supported_endpoints: ['/v1/responses'],
+          capabilities: {
+            limits: { max_context_window: 131_072, max_output_tokens: 8192 },
+            supports: { vision: true, tool_calls: true },
+          },
+        },
+        {
+          id: 'not-in-picker',
+          model_picker_enabled: false,
+          policy: { state: 'disabled' },
+          supported_endpoints: ['/v1/chat/completions'],
+        },
+        {
+          id: 'unknown-wire',
+          model_picker_enabled: true,
+          policy: { state: 'enabled' },
+        },
+      ],
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetch)
+
+    const models = await discoverModels(
+      { provider: 'github-copilot', refresh: true },
+      () => ({
+        headers: undefined,
+        resolveApiKey: async () => undefined,
+        resolveCopilotToken: async () => 'host-only-token',
+      }),
+    )
+
+    expect(fetch).toHaveBeenCalledOnce()
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url).toBe('https://api.individual.githubcopilot.com/models')
+    const headers = new Headers(init?.headers)
+    expect(headers.get('authorization')).toBe('Bearer host-only-token')
+    expect(headers.get('copilot-integration-id')).toBe('vscode-chat')
+    expect(models).toEqual([{
+      id: 'gpt-6.2',
+      name: 'GPT 6.2',
+      api: 'openai-responses',
+      contextWindow: 131_072,
+      maxTokens: 8192,
+      inputModalities: ['text', 'image'],
+    }])
+    expect(JSON.stringify(models)).not.toContain('host-only-token')
+  })
+
+  it('omits model-level protocols when the route declares one', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      data: [{
+        id: 'new-model',
+        model_picker_enabled: true,
+      }],
+    }), { status: 200 })))
+
+    await expect(discoverModels(
+      { provider: 'github-copilot', refresh: true, api: 'openai-completions' },
+      () => ({
+        headers: undefined,
+        resolveApiKey: async () => undefined,
+        resolveCopilotToken: async () => 'host-only-token',
+      }),
+    )).resolves.toEqual([{ id: 'new-model', name: 'new-model' }])
+  })
+
+  it('does not offer a Copilot model whose advertised protocol conflicts with the route', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      data: [{
+        id: 'responses-only',
+        model_picker_enabled: true,
+        supported_endpoints: ['/v1/responses'],
+      }],
+    }), { status: 200 })))
+
+    await expect(discoverModels(
+      { provider: 'github-copilot', refresh: true, api: 'openai-completions' },
+      () => ({
+        headers: undefined,
+        resolveApiKey: async () => undefined,
+        resolveCopilotToken: async () => 'host-only-token',
+      }),
+    )).resolves.toEqual([])
+  })
+
+  it('uses enabled policy models when the individual account picker flag is unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      data: [
+        {
+          id: 'policy-enabled',
+          model_picker_enabled: false,
+          policy: { state: 'enabled' },
+          supported_endpoints: ['/v1/chat/completions'],
+        },
+        {
+          id: 'policy-disabled',
+          model_picker_enabled: false,
+          policy: { state: 'disabled' },
+          supported_endpoints: ['/v1/chat/completions'],
+        },
+      ],
+    }), { status: 200 })))
+
+    await expect(discoverModels(
+      { provider: 'github-copilot', refresh: true },
+      () => ({
+        headers: undefined,
+        resolveApiKey: async () => undefined,
+        resolveCopilotToken: async () => 'host-only-token',
+      }),
+    )).resolves.toEqual([{ id: 'policy-enabled', name: 'policy-enabled', api: 'openai-completions' }])
+  })
+
+  it('requires an authenticated Copilot session for explicit refresh', async () => {
+    await expect(discoverModels({ provider: 'github-copilot', refresh: true }))
+      .rejects.toThrow(/sign in with GitHub Copilot/)
+  })
+
   it('includes the installed model input types for vision models', async () => {
     const ctx = await harness()
     const models = await ctx.llm.discoverModels('llm-pi-ai', { provider: 'openai' })

@@ -25,7 +25,7 @@
 import { INVALID_CREDENTIAL_CODE, LlmError, normalizeApiKey } from '@deepseek-ai/dsh-llm'
 import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@deepseek-ai/dsh-llm'
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
-import { catalogModels } from './catalog.ts'
+import { catalogModels, catalogProvider } from './catalog.ts'
 
 /**
  * Protocols whose model listing this module can read. OpenAI protocols use
@@ -86,6 +86,23 @@ interface ListingEntry {
   limit?: ListingLimit | null
   top_provider?: ListingTopProvider | null
 }
+
+/** Copilot's account catalog fields relevant to access and model routing. */
+interface CopilotListingEntry extends ListingEntry {
+  model_picker_enabled?: unknown
+  policy?: unknown
+  capabilities?: unknown
+  supported_endpoints?: unknown
+}
+
+/** GitHub Copilot's account catalog request headers, aligned with pi-ai's OAuth provider. */
+const COPILOT_HEADERS = {
+  'User-Agent': 'GitHubCopilotChat/0.35.0',
+  'Editor-Version': 'vscode/1.107.0',
+  'Editor-Plugin-Version': 'copilot-chat/0.35.0',
+  'Copilot-Integration-Id': 'vscode-chat',
+  'X-GitHub-Api-Version': '2026-06-01',
+} as const
 
 /** A positive integer field of a listing entry, or `undefined` when absent or unusable. */
 function capacity(...candidates: readonly unknown[]): number | undefined {
@@ -229,6 +246,92 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
   return models
 }
 
+/** A JSON object returned by Copilot, or undefined for any other value. */
+function recordOf(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
+
+/** Translate one Copilot endpoint path into a protocol served by this adapter. */
+function copilotApi(endpoint: unknown): string | undefined {
+  if (typeof endpoint !== 'string') return undefined
+  const path = endpoint.toLowerCase().replace(/\/+$/, '')
+  if (path === 'openai-completions' || path.endsWith('/chat/completions')) return 'openai-completions'
+  if (path === 'openai-responses' || path.endsWith('/responses')) return 'openai-responses'
+  if (path === 'anthropic-messages' || path.endsWith('/messages')) return 'anthropic-messages'
+  return undefined
+}
+
+/** Parse the account's accessible Copilot models and their supported protocols. */
+function readCopilotListing(body: unknown, routeApi?: string): LlmDiscoveredModel[] {
+  const data = recordOf(body)?.['data']
+  if (!Array.isArray(data)) {
+    throw new LlmError('GitHub Copilot did not return a model catalog', 'DISCOVERY_FAILED')
+  }
+  const defaults = catalogModels('github-copilot')
+  const entries = data.flatMap((raw): { readonly id: string; readonly entry: CopilotListingEntry }[] => {
+    const entry = recordOf(raw) as CopilotListingEntry | undefined
+    const id = label(entry?.id)
+    if (entry === undefined || id === undefined) return []
+    const supports = recordOf(recordOf(entry.capabilities)?.['supports'])
+    if (supports?.['tool_calls'] === false) return []
+    return [{ id, entry }]
+  })
+  const pickerModels = entries.filter(({ entry }) =>
+    entry.model_picker_enabled === true && recordOf(entry.policy)?.['state'] !== 'disabled')
+  const individualAccount = catalogProvider('github-copilot')?.baseUrl === 'https://api.individual.githubcopilot.com'
+  const available = pickerModels.length > 0 || !individualAccount
+    ? pickerModels
+    : entries.filter(({ entry }) => recordOf(entry.policy)?.['state'] === 'enabled')
+
+  return available.flatMap(({ id, entry }) => {
+    const base = defaults.get(id)
+    const capabilities = recordOf(entry.capabilities)
+    const limits = recordOf(capabilities?.['limits'])
+    const supports = recordOf(capabilities?.['supports'])
+    const endpoints = entry.supported_endpoints ?? capabilities?.['supported_endpoints']
+    const hasEndpointDeclaration = Array.isArray(endpoints)
+    const advertisedApis = hasEndpointDeclaration
+      ? endpoints.map(copilotApi).filter((api): api is string => api !== undefined)
+      : []
+    if (routeApi !== undefined && hasEndpointDeclaration && !advertisedApis.includes(routeApi)) return []
+    const api = routeApi
+      ?? (base?.api !== undefined && advertisedApis.includes(base.api) ? base.api : advertisedApis[0])
+      ?? (hasEndpointDeclaration ? undefined : base?.api)
+    if (api === undefined) return []
+    const contextWindow = capacity(
+      entry.contextWindow,
+      entry.context_window,
+      entry.context_length,
+      limits?.['max_context_window'],
+      limits?.['max_input_tokens'],
+      base?.contextWindow,
+    )
+    const maxTokens = capacity(
+      entry.maxOutputTokens,
+      entry.max_output_tokens,
+      entry.maxTokens,
+      entry.max_tokens,
+      limits?.['max_output_tokens'],
+      base?.maxTokens,
+    )
+    const inputModalities = supports?.['vision'] === true || supports?.['image'] === true
+      ? ['text', 'image'] as const
+      : supports?.['vision'] === false || supports?.['image'] === false
+        ? ['text'] as const
+        : base?.input
+    return [{
+      id,
+      name: label(entry.name, entry.display_name, entry.displayName) ?? base?.name ?? id,
+      ...routeApi === undefined && api !== base?.api ? { api } : {},
+      ...contextWindow === undefined ? {} : { contextWindow },
+      ...maxTokens === undefined ? {} : { maxTokens },
+      ...inputModalities === undefined ? {} : { inputModalities: [...inputModalities] },
+    }]
+  })
+}
+
 /**
  * Accept one probe key, or refuse it before the header is built. Without this
  * the `fetch` below would throw a ByteString `TypeError` that this function's
@@ -254,6 +357,73 @@ export interface StoredModelDiscoveryProfile {
   readonly headers: Readonly<Record<string, string>> | undefined
   /** Resolve the named route's credential only when the draft carries none. */
   readonly resolveApiKey: () => Promise<string | undefined>
+  /** Resolve the active native GitHub Copilot token, refreshing its OAuth grant as needed. */
+  readonly resolveCopilotToken?: () => Promise<string | undefined>
+}
+
+/**
+ * Fetch the account-scoped Copilot catalog from its installed endpoint. The
+ * OAuth grant stays in the Host; only the selected model metadata returns to
+ * the Models page.
+ */
+async function discoverCopilotModels(
+  request: LlmModelDiscoveryOperation,
+  storedProfile: StoredModelDiscoveryProfile | undefined,
+): Promise<readonly LlmDiscoveredModel[]> {
+  const provider = catalogProvider('github-copilot')
+  if (provider?.baseUrl === undefined) {
+    throw new LlmError('the installed GitHub Copilot provider has no model-listing endpoint', 'DISCOVERY_FAILED')
+  }
+  const supplied = request.apiKey
+    ?? await storedProfile?.resolveApiKey()
+    ?? await storedProfile?.resolveCopilotToken?.()
+  if (supplied === undefined) {
+    throw new LlmError(
+      'sign in with GitHub Copilot or configure COPILOT_GITHUB_TOKEN before fetching its models',
+      INVALID_CREDENTIAL_CODE,
+    )
+  }
+  const token = usableProbeKey(supplied)
+  const url = `${provider.baseUrl.replace(/\/+$/, '')}/models`
+  let response: Response
+  try {
+    const headers = new Headers({ accept: 'application/json' })
+    headers.set('authorization', `Bearer ${token}`)
+    for (const [name, value] of Object.entries(attributionHeaders())) headers.set(name, value)
+    for (const [name, value] of Object.entries(COPILOT_HEADERS)) headers.set(name, value)
+    response = await fetch(url, {
+      method: 'GET',
+      headers,
+      ...request.signal === undefined ? {} : { signal: request.signal },
+    })
+  } catch (error: unknown) {
+    if (request.signal?.aborted) {
+      throw new LlmError('model discovery aborted by caller', 'ABORTED', { cause: error })
+    }
+    throw new LlmError(`could not reach ${url}`, 'DISCOVERY_FAILED', { cause: error })
+  }
+  if (!response.ok) {
+    throw new LlmError(
+      `${url} answered ${response.status}${response.status === 401 || response.status === 403 ? '; reconnect GitHub Copilot and retry' : ''}`,
+      'DISCOVERY_FAILED',
+    )
+  }
+  let text: string
+  try {
+    text = await readBounded(response, url)
+  } catch (error: unknown) {
+    if (request.signal?.aborted) {
+      throw new LlmError('model discovery aborted by caller', 'ABORTED', { cause: error })
+    }
+    throw error
+  }
+  let body: unknown
+  try {
+    body = JSON.parse(text)
+  } catch (error: unknown) {
+    throw new LlmError(`${url} did not answer with JSON`, 'DISCOVERY_FAILED', { cause: error })
+  }
+  return readCopilotListing(body, request.api)
 }
 
 /**
@@ -270,6 +440,9 @@ export async function discoverModels(
   request: LlmModelDiscoveryOperation,
   storedProfile?: () => StoredModelDiscoveryProfile | undefined,
 ): Promise<readonly LlmDiscoveredModel[]> {
+  if (request.provider === 'github-copilot' && request.refresh === true) {
+    return discoverCopilotModels(request, storedProfile?.())
+  }
   // A catalog route already has its answer, and a better one: the installed
   // entries carry context windows and output caps no listing endpoint reports.
   if (request.provider !== undefined) {

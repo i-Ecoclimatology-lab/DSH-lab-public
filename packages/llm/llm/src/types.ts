@@ -307,6 +307,12 @@ export interface LlmModelDiscoveryRequest {
    */
   provider?: string
   /**
+   * Ask a provider with a live catalog to bypass its installed snapshot and
+   * query the current account or endpoint. Providers without live discovery
+   * keep their existing catalog behavior.
+   */
+  refresh?: boolean
+  /**
    * Endpoint to interrogate. Optional because a route the adapter already
    * describes needs none; a route it does not must supply one.
    */
@@ -341,6 +347,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 export interface LlmDiscoveredModel {
   /** Model id the endpoint accepts. */
   id: string
+  /** Wire protocol the endpoint advertises for this model, when it differs by model. */
+  api?: string
   /** Human-readable name when the endpoint supplies one. */
   name?: string
   /** Maximum combined request and response context, when disclosed. */

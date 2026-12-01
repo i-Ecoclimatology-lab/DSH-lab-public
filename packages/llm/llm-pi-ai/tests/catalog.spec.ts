@@ -182,6 +182,18 @@ describe('hand-declared providers', () => {
     expect(resolved.get('acme-gateway')?.configuredMaxTokens.get('sized')).toBe(512)
   })
 
+  it('routes a newly discovered catalog model with its model-specific protocol', () => {
+    const protocol = getBuiltinModels('github-copilot').find(model => model.api !== undefined)?.api
+    if (protocol === undefined) throw new Error('the installed Copilot catalog has no model protocol')
+    const profiles = resolveProfiles({
+      'github-copilot': { models: [{ id: 'newly-discovered-model', api: protocol }] },
+    })
+
+    expect(profiles.get('github-copilot')?.piProvider?.getModels()).toContainEqual(
+      expect.objectContaining({ id: 'newly-discovered-model', api: protocol }),
+    )
+  })
+
   it('takes a model’s declared modalities, then the catalog’s, then the route’s', () => {
     const vision = getBuiltinModels('anthropic').find(model => model.input.includes('image'))
     if (vision === undefined) throw new Error('the installed catalog ships no anthropic vision model')

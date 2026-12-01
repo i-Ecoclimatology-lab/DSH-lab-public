@@ -85,6 +85,16 @@ describe('modality schema boundary', () => {
   })
 })
 
+describe('model protocol schema boundary', () => {
+  it('accepts an installed wire protocol on an individual model', () => {
+    expect(configWith({ api: 'openai-responses' })).not.toThrow()
+  })
+
+  it('rejects a model protocol the adapter does not support', () => {
+    expect(configWith({ api: 'copilot-native' })).toThrow(/expected/)
+  })
+})
+
 describe('request image policy bounds', () => {
   it.each([
     ['requestImagePixelBudget', 0, /requestImagePixelBudget must be a positive safe integer/],
