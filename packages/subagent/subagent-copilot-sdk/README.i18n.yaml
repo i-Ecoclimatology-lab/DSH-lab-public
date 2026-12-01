@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/subagent/subagent-copilot-sdk/README.md
+/:
+  en: 7d25f8e949cd7328
+  zh: d532f988f52bc8eb
+/deepseek-ai-dsh-subagent-copilot-sdk:
+  en: 9e88b030a52f9629
+  zh: a8523253524faf79
+/deepseek-ai-dsh-subagent-copilot-sdk/summary:
+  en: 68e22b41ea6dc48f
+  zh: 0a9d536281087bf3
+/deepseek-ai-dsh-subagent-copilot-sdk/table-of-contents:
+  en: a11644dbbf3af3ad
+  zh: 7c131357184bd822
+/deepseek-ai-dsh-subagent-copilot-sdk/use-this-package:
+  en: 63185aca8c73074e
+  zh: 1e1ae18c9ff2407a
+/deepseek-ai-dsh-subagent-copilot-sdk/configuration:
+  en: 21ae555fa9433b74
+  zh: fdceb8ea2f9e77be
+/deepseek-ai-dsh-subagent-copilot-sdk/failure-and-privacy:
+  en: 99ec22915c54af03
+  zh: 430e19e22a2eef2a
+/deepseek-ai-dsh-subagent-copilot-sdk/model-experience:
+  en: d69597e6f9321b8f
+  zh: 05a93d62f52f300e
+/deepseek-ai-dsh-subagent-copilot-sdk/model-experience/kv-cache-effect:
+  en: afee717fecb0b170
+  zh: a82c97abbe76d885
+/deepseek-ai-dsh-subagent-copilot-sdk/known-limitations-and-deferred-work:
+  en: a3a240e9931e10b4
+  zh: b05f500a3329fd0c
