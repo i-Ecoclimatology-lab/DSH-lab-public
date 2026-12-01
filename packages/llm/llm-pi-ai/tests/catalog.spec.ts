@@ -194,6 +194,22 @@ describe('hand-declared providers', () => {
     )
   })
 
+  it('carries the provider’s request headers onto a model the catalog does not describe', () => {
+    // Copilot authenticates IDE tokens through headers pi-ai attaches to each
+    // catalog model, not to the provider. An account-listing model the snapshot
+    // predates must still send them, or the endpoint refuses the request before
+    // the model runs.
+    const known = getBuiltinModels('github-copilot').find(model => model.headers !== undefined)
+    if (known === undefined) throw new Error('the installed Copilot catalog declares no request headers')
+    const profiles = resolveProfiles({
+      'github-copilot': { models: [{ id: 'account-only-model', api: known.api }] },
+    })
+
+    expect(profiles.get('github-copilot')?.piProvider?.getModels()).toContainEqual(
+      expect.objectContaining({ id: 'account-only-model', headers: known.headers }),
+    )
+  })
+
   it('takes a model’s declared modalities, then the catalog’s, then the route’s', () => {
     const vision = getBuiltinModels('anthropic').find(model => model.input.includes('image'))
     if (vision === undefined) throw new Error('the installed catalog ships no anthropic vision model')

@@ -221,6 +221,31 @@ export function catalogModels(provider: string): Map<string, Model<Api>> {
 }
 
 /**
+ * Request headers every installed model of one route declares identically.
+ *
+ * pi-ai attaches provider-level headers — GitHub Copilot's IDE-auth set, for
+ * example — to each catalog model rather than to the provider. A model the
+ * catalog does not describe, such as one adopted from a live account listing,
+ * would otherwise be sent without them, and the provider rejects the request
+ * before any model runs. Only a unanimous set is inherited: models that
+ * disagree mean the headers describe the model, not the route.
+ * @param models - the route's installed catalog models.
+ * @returns the shared headers, or `undefined` when the models disagree or none declares any.
+ */
+function sharedModelHeaders(
+  models: ReadonlyMap<string, Model<Api>>,
+): Readonly<Record<string, string>> | undefined {
+  let shared: string | undefined
+  for (const model of models.values()) {
+    if (model.headers === undefined) continue
+    const serialized = JSON.stringify(model.headers)
+    if (shared === undefined) shared = serialized
+    else if (shared !== serialized) return undefined
+  }
+  return shared === undefined ? undefined : JSON.parse(shared) as Record<string, string>
+}
+
+/**
  * Selectable reasoning efforts for one model: each key is a level the model
  * offers (and selectors show), and its value is the wire spelling dispatch
  * sends for it. `off` alone may leave its value empty — "supported, send
@@ -863,6 +888,7 @@ export function resolveRouteModels(
 ): RouteCatalog {
   const { provider } = request
   const defaults = catalogModels(provider)
+  const inheritedHeaders = sharedModelHeaders(defaults)
   const providerBaseUrl = catalogProvider(provider)?.baseUrl
   // An absent `models` key and an empty one are the same request: the config
   // schema materializes `[]` for the absent case, and an empty catalog could
@@ -956,6 +982,9 @@ export function resolveRouteModels(
       // quirks, model headers, and whatever a pi-ai upgrade adds next. Spread,
       // never enumerate.
       ...base,
+      // A model the catalog does not describe shares the route's provider-level
+      // headers; a model it does describe already carried them in `base`.
+      ...base?.headers === undefined && inheritedHeaders !== undefined ? { headers: inheritedHeaders } : {},
       id: entry.id,
       name: entry.name ?? base?.name ?? entry.id,
       api,
