@@ -14,6 +14,7 @@ import type {
   SessionSearchCursor,
   SessionSearchRequest,
 } from '@deepseek-ai/dsh-session-query'
+import { hasCjk, queryWordExpression } from './cjk.ts'
 
 /** Collision-free marker inserted before an FTS5 match by `highlight()`. */
 export const FTS_HIGHLIGHT_START = '\uFDD0'
@@ -225,6 +226,23 @@ export function quoteFtsData(query: string): string {
 }
 
 /**
+ * Build the MATCH expression for one normalized query.
+ *
+ * Latin text keeps the single quoted phrase, which the `unicode61` tokenizer
+ * already splits. A query carrying CJK is instead a conjunction of per-word
+ * expressions over both indexed columns, because `unicode61` stores a whole
+ * CJK run as one token and only the bigram column can satisfy a substring.
+ * @param query - normalized caller query.
+ * @returns FTS5 MATCH expression.
+ */
+export function ftsMatchExpression(query: string): string {
+  if (!hasCjk(query)) return quoteFtsData(query)
+  const words = query.split(' ').filter(word => word.length > 0)
+  if (words.length === 0) return quoteFtsData(query)
+  return words.map(word => `{text cjk} : ${queryWordExpression(word)}`).join(' AND ')
+}
+
+/**
  * Remove reserved marker collisions before text enters FTS5 or MATCH.
  * @param text - extracted document text or normalized caller query.
  * @returns text with reserved noncharacters mapped to replacement characters.
@@ -266,12 +284,18 @@ export function requestFingerprint(request: NormalizedSessionRequest | Normalize
  * @param maxChars - maximum result length in Unicode code points.
  * @returns bounded plain-text snippet.
  */
-export function makeSnippet(markedText: string, maxChars: number): string {
-  const { text: clean, matchStart } = normalizeMarkedText(markedText)
+export function makeSnippet(markedText: string, maxChars: number, needle?: string): string {
+  const normalized = normalizeMarkedText(markedText)
+  const clean = normalized.text
+  // A CJK hit is satisfied by the bigram column, so `highlight()` marks nothing
+  // in the text column; locate the caller's own characters instead of showing
+  // the head of a long message.
+  const matchStart = normalized.matchStart
+    ?? (needle === undefined ? undefined : cjkMatchStart(clean, needle))
   const characters = Array.from(clean)
   if (characters.length <= maxChars) return clean
   if (maxChars === 1) return '…'
-  const matchedIndex = Math.min(matchStart, characters.length - 1)
+  const matchedIndex = Math.min(matchStart ?? 0, characters.length - 1)
   let start = Math.max(0, matchedIndex - Math.floor(maxChars / 3))
   const prefix = start > 0 ? '…' : ''
   let suffix = '…'
@@ -293,7 +317,29 @@ export function makeSnippet(markedText: string, maxChars: number): string {
   return `${prefix}${characters.slice(start, end).join('')}${suffix}`
 }
 
-function normalizeMarkedText(markedText: string): { text: string; matchStart: number } {
+
+/**
+ * Index of the longest CJK run of a query inside the document text.
+ * @param text - unmarked document text.
+ * @param needle - normalized caller query.
+ * @returns code-point index of the match, or undefined when absent.
+ */
+function cjkMatchStart(text: string, needle: string): number | undefined {
+  const runs = needle.split(/[^\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]+/u)
+    .filter(run => run.length > 0)
+    .sort((left, right) => Array.from(right).length - Array.from(left).length)
+  const characters = Array.from(text)
+  for (const run of runs) {
+    const target = Array.from(run)
+    const length = target.length
+    for (let index = 0; index + length <= characters.length; index++) {
+      if (characters.slice(index, index + length).join('') === run) return index
+    }
+  }
+  return undefined
+}
+
+function normalizeMarkedText(markedText: string): { text: string; matchStart: number | undefined } {
   const characters: string[] = []
   let matchStart: number | undefined
   for (const character of markedText) {
@@ -311,7 +357,9 @@ function normalizeMarkedText(markedText: string): { text: string; matchStart: nu
   if (characters.at(-1) === ' ') characters.pop()
   return {
     text: characters.join(''),
-    matchStart: matchStart ?? 0,
+    // Undefined stays undefined: a caller that knows the query terms can still
+    // locate the hit, which is the only way a CJK match gets a centred excerpt.
+    matchStart,
   }
 }
 

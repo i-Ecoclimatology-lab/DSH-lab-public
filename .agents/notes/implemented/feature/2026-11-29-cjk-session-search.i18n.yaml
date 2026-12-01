@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-11-29-cjk-session-search.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-29-cjk-session-search.md
+/agent-note-cjk-recall-in-the-session-full-text-index:
+  en: f7d213b284ece433
+  zh: 58d117e50dce61ec
+/agent-note-cjk-recall-in-the-session-full-text-index/problem:
+  en: e55c3f2206158e21
+  zh: a0062239473fa275
+/agent-note-cjk-recall-in-the-session-full-text-index/decision:
+  en: d383e6a903c844db
+  zh: 76e6f1da15e57cb3
+/agent-note-cjk-recall-in-the-session-full-text-index/alternatives-considered:
+  en: 0814ed60485fc583
+  zh: 2e43804f73768fee
+/agent-note-cjk-recall-in-the-session-full-text-index/consequences:
+  en: 4738fd98a4452baf
+  zh: 11eadeef05dbed45

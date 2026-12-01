@@ -288,6 +288,36 @@ describe('SQLite session search', () => {
     await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
+  it('finds a substring of unspaced CJK text and centres the snippet on it', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SqliteSessionQueryEngine, { path: ':memory:', openAt: 'first-search' })
+    const service = ctx.sessionQuery as SqliteSessionQueryEngine
+    const session = SessionId('cjk-body')
+    // `unicode61` stores this whole run as one token; only the bigram column can
+    // satisfy a substring of it.
+    // Longer than the default 240-character snippet so centring is observable.
+    const long = `${'前'.repeat(200)}生态气候学模型在深圳的落地评估${'后'.repeat(200)}`
+    ctx.sessions.create(session, { seed: messageEvents(long), meta: { createdAt: 10 } })
+
+    const result = await service.searchSessions({ query: '生态气候学' })
+    expect(result.items.map(hit => hit.header.id)).toEqual([session])
+    const snippet = result.items[0]!.bestMatch.snippet
+    expect(snippet).toContain('生态气候学模型')
+    // The excerpt is built around the match, not from the head of the message.
+    expect(snippet.startsWith('前'.repeat(200))).toBe(false)
+
+    // A two-character word is one bigram and still matches.
+    await expect(service.searchSessions({ query: '深圳' }))
+      .resolves.toMatchObject({ items: [{ header: { id: session } }] })
+    // An absent CJK word matches nothing, and a Latin query keeps the plain path.
+    await expect(service.searchSessions({ query: '不存在的词' })).resolves.toMatchObject({ items: [] })
+    await expect(service.searchSessions({ query: 'absentword' })).resolves.toMatchObject({ items: [] })
+
+    await ctx.fiber.dispose()
+  })
+
   it('opens once on the first search and reuses readiness for later searches', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
@@ -871,6 +901,24 @@ describe('SQLite reconciliation and source lifecycle', () => {
 
     await expect(ctx.sessionQuery.searchSessions({ query: 'attached' }))
       .resolves.toMatchObject({ items: [{ header: { id: SessionId('attached') } }] })
+  })
+
+  it('keeps the corpus searchable when one stored log cannot be parsed', async () => {
+    const good = header('readable', 10)
+    const broken = header('corrupt-log', 20)
+    TestPersistence.reset([
+      { meta: good, events: messageEvents('needle in a readable session') },
+      // A row whose payload a reader cannot decode stands for the released-format
+      // log this index met in the field: one Session, not the whole corpus.
+      { meta: broken, events: [{ type: 'user/message', seq: SessionSeq(0), time: 20 } as unknown as SessionEvent] },
+    ])
+    const ctx = await liveContext()
+    await ctx.plugin(TestPersistence)
+
+    const page = await ctx.sessionQuery.searchSessions({ query: 'needle' })
+    expect(page.items.map(hit => hit.header.id)).toEqual([good.id])
+    const service = ctx.sessionQuery as SqliteSessionQueryEngine
+    expect([...service.unreadableSessions.keys()]).toEqual([broken.id])
   })
 
   it('prefers a live owner that attaches during a persisted read and never mutates the store', async () => {

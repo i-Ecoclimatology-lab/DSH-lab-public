@@ -9,6 +9,7 @@ import {
   makeSnippet,
   normalizeEventRequest,
   normalizeSessionRequest,
+  ftsMatchExpression,
   quoteFtsData,
   requestFingerprint,
   SQLITE_FTS5_OUTER_PREDICATE_LIMIT,
@@ -16,6 +17,7 @@ import {
   type NormalizedEventRequest,
   type NormalizedSessionRequest,
 } from '../src/query.ts'
+import { cjkBigrams, hasCjk, queryWordExpression } from '../src/cjk.ts'
 
 const limits = { defaultLimit: 2, maxLimit: 3 }
 
@@ -258,5 +260,29 @@ describe('SQLite query identity and presentation', () => {
     expect(makeSnippet(`abcde${FTS_HIGHLIGHT_START}f${FTS_HIGHLIGHT_END}`, 5)).toBe('…cdef')
     expect(makeSnippet(`  x—${FTS_HIGHLIGHT_START}café${FTS_HIGHLIGHT_END}\n y  `, 20))
       .toBe('x—café y')
+  })
+})
+
+
+describe('CJK recall', () => {
+  it('indexes overlapping bigrams of each CJK run and skips Latin text', () => {
+    expect(cjkBigrams('生态气候学')).toBe('生态 态气 气候 候学')
+    expect(cjkBigrams('CESM 模型 v2')).toBe('模型')
+    expect(cjkBigrams('ab')).toBe('')
+    expect(hasCjk('CESM')).toBe(false)
+    expect(hasCjk('CESM 模型')).toBe(true)
+  })
+
+  it('widens a CJK query word to its bigrams and leaves Latin words quoted', () => {
+    expect(queryWordExpression('CESM')).toBe('"CESM"')
+    expect(queryWordExpression('深圳')).toBe('("深圳" OR "深圳")')
+    expect(queryWordExpression('生态学')).toBe('("生态学" OR ("生态" AND "态学"))')
+  })
+
+  it('keeps the single-phrase expression for Latin queries and conjoins CJK words', () => {
+    expect(ftsMatchExpression('CESM 辐射')).toBe(
+      '{text cjk} : "CESM" AND {text cjk} : ("辐射" OR "辐射")',
+    )
+    expect(ftsMatchExpression('plain query')).toBe('"plain query"')
   })
 })

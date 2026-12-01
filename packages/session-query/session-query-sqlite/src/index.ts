@@ -53,11 +53,12 @@ import {
   makeSnippet,
   normalizeEventRequest,
   normalizeSessionRequest,
-  quoteFtsData,
+  ftsMatchExpression,
   requestFingerprint,
   sanitizeFtsText,
   SQLITE_MAX_PAGE_LIMIT,
 } from './query.ts'
+import { cjkBigrams } from './cjk.ts'
 
 export {
   SESSION_QUERY_SQLITE_APPLICATION_ID,
@@ -226,6 +227,17 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
   /** Validated and defaulted backend configuration. */
   readonly config: ResolvedConfig
 
+  private readonly _unreadableSessions = new Map<SessionId, string>()
+
+  /**
+   * Persisted Sessions this process cannot parse, with the reason, in the order
+   * they were last seen. They are left out of the index instead of failing the
+   * search that discovered them; the rest of the corpus stays searchable.
+   */
+  get unreadableSessions(): ReadonlyMap<SessionId, string> {
+    return this._unreadableSessions
+  }
+
   private readonly _instance = randomUUID()
   private _ready: Promise<void> | undefined
   private _db: DatabaseSync | undefined
@@ -282,7 +294,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
         ? 0
         : decodeCursor(normalized.cursor, this._instance, 'sessions', fingerprint, generation)
       const rows = this._querySessions(normalized, offset, persistenceBinding)
-      return page(rows, normalized.limit, row => this._sessionHit(row), cursorOffset => encodeCursor({
+      return page(rows, normalized.limit, row => this._sessionHit(row, normalized.query), cursorOffset => encodeCursor({
         version: 1,
         instance: this._instance,
         scope: 'sessions',
@@ -312,7 +324,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       const rows = this._queryEvents(normalized, offset, persistenceBinding)
       return {
         session: target.header,
-        ...page(rows, normalized.limit, row => this._eventHit(row), cursorOffset => encodeCursor({
+        ...page(rows, normalized.limit, row => this._eventHit(row, normalized.query), cursorOffset => encodeCursor({
           version: 1,
           instance: this._instance,
           scope: 'events',
@@ -519,10 +531,20 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
             // live-preferred.
             if (initiallyLive.has(entry.header.id) || this.ctx.sessions.get(entry.header.id) !== undefined) continue
             assertNotAborted(signal)
-            const loaded = await readColdSessionLog(persistence, entry.header.id, signal)
-            assertNotAborted(signal)
-            assertSessionHeadersCompatible(entry.header, loaded.header)
-            entry.loaded = observeSession(loaded.header, loaded.inheritedEventCount, loaded.events)
+            try {
+              const loaded = await readColdSessionLog(persistence, entry.header.id, signal)
+              assertNotAborted(signal)
+              assertSessionHeadersCompatible(entry.header, loaded.header)
+              entry.loaded = observeSession(loaded.header, loaded.inheritedEventCount, loaded.events)
+              this._unreadableSessions.delete(entry.header.id)
+            } catch (error: unknown) {
+              if (isAbort(error) || signal?.aborted) throw error
+              // One log this build cannot parse must not disable search for
+              // every other Session. Leave it out of the index and keep the
+              // reason so a caller can name what is missing.
+              this._unreadableSessions.set(entry.header.id, errorMessage(error))
+              continue
+            }
           }
           assertNotAborted(signal)
           const afterSnapshots = await persistence.list(listOptions)
@@ -596,13 +618,14 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       generation,
     )
     const insert = db.prepare(`
-      INSERT INTO persisted_docs (text, session_id, seq, type, time, surface, codepoint_length)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO persisted_docs (text, cjk, session_id, seq, type, time, surface, codepoint_length)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `)
     for (const document of entry.documents) {
       const text = sanitizeFtsText(document.text)
       insert.run(
         text,
+        cjkBigrams(text),
         document.sessionId,
         document.seq,
         document.type,
@@ -627,13 +650,14 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       generation,
     )
     const insert = db.prepare(`
-      INSERT INTO temp.live_docs (text, session_id, seq, type, time, surface, codepoint_length)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO temp.live_docs (text, cjk, session_id, seq, type, time, surface, codepoint_length)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `)
     for (const document of entry.documents) {
       const text = sanitizeFtsText(document.text)
       insert.run(
         text,
+        cjkBigrams(text),
         document.sessionId,
         document.seq,
         document.type,
@@ -741,23 +765,23 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     )
   }
 
-  private _sessionHit(row: SearchRow): SessionSearchHit {
+  private _sessionHit(row: SearchRow, query: string): SessionSearchHit {
     return {
       header: rowHeader(row),
       live: row.live === 1,
       persisted: row.persisted === 1,
-      bestMatch: this._eventHit(row),
+      bestMatch: this._eventHit(row, query),
     }
   }
 
-  private _eventHit(row: SearchRow): SessionEventSearchHit {
+  private _eventHit(row: SearchRow, query: string): SessionEventSearchHit {
     return {
       sessionId: row.session_id as SessionId,
       seq: SessionSeq(row.seq),
       type: row.type as SessionEventSearchHit['type'],
       time: row.time,
       surface: row.surface as SessionEventSearchHit['surface'],
-      snippet: makeSnippet(row.marked_text, this.config.snippetChars),
+      snippet: makeSnippet(row.marked_text, this.config.snippetChars, query),
     }
   }
 
@@ -852,7 +876,7 @@ function selectedDocumentsSql(): { sql: string } {
 }
 
 function selectedDocumentsParams(query: string, persistenceVisible: boolean): Array<string | number> {
-  const expression = quoteFtsData(query)
+  const expression = ftsMatchExpression(query)
   const visible = persistenceVisible ? 1 : 0
   return [
     FTS_HIGHLIGHT_START,

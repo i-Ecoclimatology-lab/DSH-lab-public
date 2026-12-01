@@ -417,6 +417,30 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+.searchFailure {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.searchRetry {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 /* Pending content search: skeleton rows on searchResultRow metrics — a round
    leading glyph beside a title bar and a wider snippet bar, breathing through
    opacity (same pulse as the input-trigger menu skeleton). */

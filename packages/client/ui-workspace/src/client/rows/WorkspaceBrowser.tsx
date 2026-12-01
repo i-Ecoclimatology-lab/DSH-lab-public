@@ -814,6 +814,7 @@ function SearchResults({
   archivedFilter,
   query,
   remote,
+  retry,
   resultLimit,
   usePanelInfo,
   useSessionAccess,
@@ -827,6 +828,7 @@ function SearchResults({
   onUnarchive: (id: SessionNode['id']) => void
   query: string
   remote: RemoteSearchState
+  retry: () => void
   resultLimit: number
 }) {
   const panelActive = usePanelInfo(info => info.activePanelId !== null)
@@ -884,7 +886,15 @@ function SearchResults({
             ))}
           </div>
         )}
-        {!pending && results.items.length === 0 && (
+        {currentRemote.status === 'error' && (
+          <div className={css.searchFailure}>
+            <span role="status">{t('search.contentUnavailable')}</span>
+            <button type="button" className={css.searchRetry} onClick={retry}>
+              {t('retry')}
+            </button>
+          </div>
+        )}
+        {!pending && currentRemote.status !== 'error' && results.items.length === 0 && (
           <div className={css.empty}>{t('search.noMatches')}</div>
         )}
         {results.hasMore && (
@@ -1110,12 +1120,14 @@ export function WorkspaceBrowser({
   }
   const [revealSessionId, setRevealSessionId] = useState<SessionId | undefined>(undefined)
   const normalizedQuery = sanitizeSearchQuery(query).trim()
+  const [searchRetryCount, setSearchRetryCount] = useState(0)
   const [remoteSearch, setRemoteSearch] = useState<RemoteSearchState>({
     query: '',
     status: 'idle',
     items: [],
     hasMore: false,
   })
+  const retrySearch = (): void => { setSearchRetryCount(current => current + 1) }
   const searchRoot = useRef<HTMLDivElement | null>(null)
   const searchInput = useRef<HTMLInputElement | null>(null)
   // Section-header ＋ opens the picker menu (same popover in wide and rail
@@ -1218,7 +1230,7 @@ export function WorkspaceBrowser({
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [normalizedQuery, searchSessions])
+  }, [normalizedQuery, searchRetryCount, searchSessions])
 
   // The search results' restore button; the row actions own the rest of the
   // Session verbs as slot entries.
@@ -1378,6 +1390,7 @@ export function WorkspaceBrowser({
               archivedFilter={archivedFilter}
               query={normalizedQuery}
               remote={remoteSearch}
+              retry={retrySearch}
               resultLimit={searchResultLimit}
               t={t}
             />
