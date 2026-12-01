@@ -101,8 +101,11 @@ const COPILOT_HEADERS = {
   'Editor-Version': 'vscode/1.107.0',
   'Editor-Plugin-Version': 'copilot-chat/0.35.0',
   'Copilot-Integration-Id': 'vscode-chat',
-  'X-GitHub-Api-Version': '2026-06-01',
+  'X-GitHub-Api-Version': '2025-07-16',
 } as const
+
+/** Copilot's account model catalog is hosted separately from its chat API. */
+const COPILOT_MODELS_URL = 'https://api.githubcopilot.com/models'
 
 /** A positive integer field of a listing entry, or `undefined` when absent or unusable. */
 function capacity(...candidates: readonly unknown[]): number | undefined {
@@ -370,8 +373,7 @@ async function discoverCopilotModels(
   request: LlmModelDiscoveryOperation,
   storedProfile: StoredModelDiscoveryProfile | undefined,
 ): Promise<readonly LlmDiscoveredModel[]> {
-  const provider = catalogProvider('github-copilot')
-  if (provider?.baseUrl === undefined) {
+  if (catalogProvider('github-copilot') === undefined) {
     throw new LlmError('the installed GitHub Copilot provider has no model-listing endpoint', 'DISCOVERY_FAILED')
   }
   const supplied = request.apiKey
@@ -384,7 +386,7 @@ async function discoverCopilotModels(
     )
   }
   const token = usableProbeKey(supplied)
-  const url = `${provider.baseUrl.replace(/\/+$/, '')}/models`
+  const url = COPILOT_MODELS_URL
   let response: Response
   try {
     const headers = new Headers({ accept: 'application/json' })

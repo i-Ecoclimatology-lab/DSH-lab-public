@@ -174,10 +174,11 @@ describe('catalog-route model discovery', () => {
 
     expect(fetch).toHaveBeenCalledOnce()
     const [url, init] = fetch.mock.calls[0]!
-    expect(url).toBe('https://api.individual.githubcopilot.com/models')
+    expect(url).toBe('https://api.githubcopilot.com/models')
     const headers = new Headers(init?.headers)
     expect(headers.get('authorization')).toBe('Bearer host-only-token')
     expect(headers.get('copilot-integration-id')).toBe('vscode-chat')
+    expect(headers.get('x-github-api-version')).toBe('2025-07-16')
     expect(models).toEqual([{
       id: 'gpt-6.2',
       name: 'GPT 6.2',
