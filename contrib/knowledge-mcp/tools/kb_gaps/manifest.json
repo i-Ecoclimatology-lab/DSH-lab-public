@@ -1,0 +1,81 @@
+{
+ "name": "kb_gaps",
+ "version": "0.3.0",
+ "owner": "负责人",
+ "purpose": "各主题覆盖体检：文献量、有 DOI／摘要的条数、蒸馏条数，并给出「不足」主题的补文献建议词。",
+ "source_bind": {
+  "path": "kb.py",
+  "sha256": "11d922a4e06c7ed8955f38ffd623a942584ca1f44ceba4ff57973fe4e80e5162",
+  "entry": "kb.gaps"
+ },
+ "runtime": {
+  "interpreter": "python3",
+  "offline": true,
+  "timeout_seconds": 60
+ },
+ "io": {
+  "inputs": [
+   "--params JSON：min_papers、min_insights、kb（可选）"
+  ],
+  "outputs": [
+   "stdout JSON：min_papers, min_insights, rows[{theme,name,papers,insights,with_doi,with_abstract,year_median,status,suggest}]"
+  ]
+ },
+ "reference": {
+  "cmd": "python3 tools/kb_gaps/run.py --params '{\"kb\": \"tools/_fixtures/kb-mini\", \"min_papers\": 1, \"min_insights\": 1}'",
+  "expect": {
+   "min_papers": 1
+  },
+  "stdout_sha256": "c9de2369807ff1bc72042e6bc68751a6a62e0c9559a618eec9177823bffae939"
+ },
+ "tolerance": {
+  "abs": 0.0001
+ },
+ "acceptance": [
+  {
+   "case": "determinism",
+   "check": "同一命令两次 stdout sha256 相同"
+  },
+  {
+   "case": "bad-input",
+   "check": "缺必填参数或参数非法时以非零退出"
+  }
+ ],
+ "provenance": {
+  "kind": "in-repo",
+  "ref": "research-agent/kb.py"
+ },
+ "limits": "验证范围：统计口径（计数与阈值判定）。不保证主题划分本身正确（分类器是关键词规则）。",
+ "mcp": {
+  "serverName": "kb_gaps",
+  "toolName": "kb_gaps",
+  "description": "各主题覆盖体检：文献量、有 DOI／摘要的条数、蒸馏条数，并给出「不足」主题的补文献建议词。",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "min_papers": {
+     "type": "integer",
+     "description": "判定「不足」的文献阈值，默认 20"
+    },
+    "min_insights": {
+     "type": "integer",
+     "description": "判定「不足」的蒸馏阈值，默认 3"
+    },
+    "kb": {
+     "type": "string",
+     "description": "知识库目录"
+    }
+   },
+   "required": []
+  },
+  "smokeParams": {
+   "kb": "tools/_fixtures/kb-mini",
+   "min_papers": 1,
+   "min_insights": 1
+  },
+  "argv": [
+   "python3",
+   "tools/kb_gaps/run.py"
+  ]
+ }
+}
