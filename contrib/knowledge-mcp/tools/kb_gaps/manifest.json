@@ -1,11 +1,11 @@
 {
  "name": "kb_gaps",
- "version": "0.2.0",
+ "version": "0.3.0",
  "owner": "负责人",
  "purpose": "各主题覆盖体检：文献量、有 DOI／摘要的条数、蒸馏条数，并给出「不足」主题的补文献建议词。",
  "source_bind": {
   "path": "kb.py",
-  "sha256": "49a9be946083651fa54ee2194d2006bf87f0f2ab65c0949e67516068cde446cd",
+  "sha256": "11d922a4e06c7ed8955f38ffd623a942584ca1f44ceba4ff57973fe4e80e5162",
   "entry": "kb.gaps"
  },
  "runtime": {
