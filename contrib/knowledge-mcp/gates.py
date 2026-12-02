@@ -37,7 +37,12 @@ from pathlib import Path
 
 REPO = Path(os.environ.get('KB_MCP_ROOT') or Path(__file__).resolve().parent)
 DEFAULT_DB = REPO / "out" / "research" / "ledger.sqlite"
-UA = "yuanzhao-research-agent/0.1 (mailto:fanyc@sz.tsinghua.edu.cn)"
+def _ua() -> str:
+    email = os.environ.get("KB_CONTACT_EMAIL", "").strip()
+    return f"kb-tools/0.3 (mailto:{email})" if email else "kb-tools/0.3"
+
+
+UA = _ua()
 
 DOI_RE = re.compile(
     r"\b10\.\d{4,9}/[^\s\u3000-\u303f\u4e00-\u9fff\uff00-\uffef<>\"'`]+"
@@ -310,7 +315,7 @@ def gate_g4(claims_path: Path, out_path: Path) -> dict:
 
 # ---------- G7 专名闸 ----------
 # 目的：拦住「把别人的模型/数据集说成我们的」这一类错。判据不是「这个词认不认识」，
-# 而是「在我们自己这句话里出现的专名，是否属于我们」。词表分三类，见 kb/proper_nouns.json。
+# 而是「在我们自己这句话里出现的专名，是否属于我们」。词表分三类，见 research-agent/kb/proper_nouns.json。
 OWN_CUES = ("我们", "我组", "课题组", "本组", "团队", "we ", "our ", "our group", "our lab")
 SENT_SPLIT = re.compile(r"[。！？；\n]|(?<=[.!?])\s+")
 
@@ -323,13 +328,6 @@ def load_lexicon(path: Path) -> dict:
         out[k] = [(n, re.compile(r"(?<![A-Za-z0-9])" + re.escape(n) + r"(?![A-Za-z0-9])", re.I)) for n in names]
     return out
 
-
-def _default_lexicon() -> Path:
-    """优先用本组自己的词表 proper_nouns.json；没有就回落到公开示例 proper_nouns.example.json。
-    公开仓库不带本组词表，示例里 own 为空——使用者要自己复制一份再填。"""
-    here = Path(__file__).resolve().parent / "kb"
-    own = here / "proper_nouns.json"
-    return own if own.exists() else here / "proper_nouns.example.json"
 
 def gate_g7(files, lexicon_path: Path, allow_extra: list[str] | None = None, show: int = 20) -> dict:
     lex = load_lexicon(lexicon_path)
@@ -437,7 +435,7 @@ def selftest(use_net: bool = False, verbose: bool = True) -> int:
         # ---- G3
         db = tmp / "l.sqlite"
         con = sqlite3.connect(db)
-        con.executescript(Path(REPO / "ledger.py").read_text(encoding="utf-8")
+        con.executescript(Path(REPO / "research-agent" / "ledger.py").read_text(encoding="utf-8")
                           .split('SCHEMA = """')[1].split('"""')[0])
         good_sha = hashlib.sha256(b"1\n").hexdigest()
         con.execute("INSERT INTO runs(id,project,title,status,created) VALUES('r-t','t','t','open','now')")
@@ -522,7 +520,7 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("g7")
     p.add_argument("files", nargs="+")
-    p.add_argument("--lexicon", default=str(_default_lexicon()))
+    p.add_argument("--lexicon", default=str(REPO / "research-agent" / "kb" / "proper_nouns.json"))
     p.add_argument("--json")
 
     p = sub.add_parser("selftest")

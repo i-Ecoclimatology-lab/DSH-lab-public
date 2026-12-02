@@ -104,7 +104,8 @@ def zotero_items(sqlite_path: Path, storage_roots: list[Path] | None = None) -> 
             shutil.copy2(src, Path(str(tmp) + suffix))
     roots = storage_roots or []
     roots = [Path(sqlite_path).parent / "storage"] + list(roots) + [
-        Path.home() / "BaiduDisk" / "Zotero" / "storage"]
+        Path(os.environ["KB_ZOTERO_STORAGE"]).expanduser() if os.environ.get("KB_ZOTERO_STORAGE") else None]
+    roots = [r for r in roots if r]
     con = sqlite3.connect(f"file:{tmp}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     item_cols = defaultdict(list)
@@ -456,6 +457,13 @@ def validate(kb: Path, net: bool = False) -> dict:
             "doi_dead": dead}
 
 
+def _ua() -> str:
+    """Crossref／OpenAlex 的 polite pool 需要一个联系邮箱，但不该把个人邮箱写进仓库。
+    设环境变量 KB_CONTACT_EMAIL 即可；没设就用不带邮箱的通用 UA。"""
+    email = os.environ.get("KB_CONTACT_EMAIL", "").strip()
+    return f"kb-tools/0.3 (mailto:{email})" if email else "kb-tools/0.3"
+
+
 def clean_abstract(text: str) -> str:
     """去掉 JATS/HTML 标签与实体，压缩空白。"""
     import html as _html
@@ -468,7 +476,7 @@ def _fetch_openalex(doi: str, timeout: float = 20.0) -> tuple[str, str | None]:
     import urllib.request
     try:
         req = urllib.request.Request("https://api.openalex.org/works/https://doi.org/" + doi,
-                                     headers={"User-Agent": "yuanzhao-kb/0.1 (mailto:fanyc@sz.tsinghua.edu.cn)"})
+                                     headers={"User-Agent": _ua()})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             w = json.loads(r.read().decode())
         inv = w.get("abstract_inverted_index") or {}
@@ -486,7 +494,7 @@ def _fetch_crossref(doi: str, timeout: float = 20.0) -> str:
     import urllib.request
     try:
         req = urllib.request.Request("https://api.crossref.org/works/" + doi,
-                                     headers={"User-Agent": "yuanzhao-kb/0.1 (mailto:fanyc@sz.tsinghua.edu.cn)"})
+                                     headers={"User-Agent": _ua()})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             w = json.loads(r.read().decode())["message"]
         return clean_abstract(w.get("abstract", "") or "")
@@ -742,7 +750,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="领域知识库（九主题）")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("build"); p.add_argument("--zotero", required=True); p.add_argument("--out", default=str(DEFAULT_OUT))
-    p.add_argument("--storage", action="append", help="额外附件根目录（可重复）；默认同时试 sqlite 同级 storage 与 ~/BaiduDisk/Zotero/storage")
+    p.add_argument("--storage", action="append", help="额外附件根目录（可重复）；默认用 sqlite 同级的 storage，另可用环境变量 KB_ZOTERO_STORAGE 指定")
     p = sub.add_parser("import"); p.add_argument("--kb", default=str(DEFAULT_OUT)); p.add_argument("--file", required=True)
     p = sub.add_parser("query"); p.add_argument("--kb", default=str(DEFAULT_OUT)); p.add_argument("--q", required=True)
     p.add_argument("--theme"); p.add_argument("-n", type=int, default=8)
