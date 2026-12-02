@@ -1,11 +1,11 @@
 {
  "name": "kb_pack",
- "version": "0.3.0",
+ "version": "0.3.1",
  "owner": "负责人",
  "purpose": "按主题导出可直接注入上下文的知识包：每条含结论、机理、适用条件、反例条件与证据。",
  "source_bind": {
   "path": "kb.py",
-  "sha256": "11d922a4e06c7ed8955f38ffd623a942584ca1f44ceba4ff57973fe4e80e5162",
+  "sha256": "bdaed97193e8ea1354f735de19aaf715b21eb2a85c76c290a38621b79c4dd170",
   "entry": "kb.export_pack"
  },
  "runtime": {

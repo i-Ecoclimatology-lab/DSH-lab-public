@@ -1,11 +1,11 @@
 {
  "name": "kb_query",
- "version": "0.3.0",
+ "version": "0.3.1",
  "owner": "负责人",
  "purpose": "在九主题知识库里做中英混检，返回命中的 insight／paper 条目与其证据指针。",
  "source_bind": {
   "path": "kb.py",
-  "sha256": "11d922a4e06c7ed8955f38ffd623a942584ca1f44ceba4ff57973fe4e80e5162",
+  "sha256": "bdaed97193e8ea1354f735de19aaf715b21eb2a85c76c290a38621b79c4dd170",
   "entry": "kb.load_kb / kb.search"
  },
  "runtime": {

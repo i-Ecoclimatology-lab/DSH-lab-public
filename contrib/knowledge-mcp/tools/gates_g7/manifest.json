@@ -1,11 +1,11 @@
 {
  "name": "gates_g7",
- "version": "0.2.0",
+ "version": "0.3.1",
  "owner": "负责人",
  "purpose": "专名闸：检查文字里「我们／课题组」等自称句是否出现他人或单位层面的模型名（如 ORCHIDEE）。",
  "source_bind": {
   "path": "gates.py",
-  "sha256": "96904c1b586c61db1354231d48f8ba9c7fa8966909595c0f7e8bb3f3bfe0e4cf",
+  "sha256": "63db65b3837508d8ec1b709355a8b62d86b33748adeb2a3439dbbbb6b4645f06",
   "entry": "gates.gate_g7"
  },
  "runtime": {
