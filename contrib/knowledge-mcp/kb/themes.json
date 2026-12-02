@@ -1,0 +1,230 @@
+{
+  "version": "1.0",
+  "note": "课题组九主题，来自 interfaces/core/knowledge_store.md §一（三条主线 × 三个主题）。keywords 用于把文献归主题，命中数最多者胜，0 命中归 T0「未归类」。 另设 M1「跨主题：模式、方法与数据」，收纳 ESM/LSM 描述、遥感与统计方法；T0 只留真正未归类的条目，供人工复核。",
+  "themes": {
+    "T1": {
+      "line": "ecosystem-climate",
+      "name": "生态系统碳水平衡",
+      "en": "Ecosystem carbon-water balance",
+      "keywords": [
+        "carbon",
+        "water use efficiency",
+        "wue",
+        "gpp",
+        "npp",
+        "nep",
+        "photosynthesis",
+        "transpiration",
+        "stomatal",
+        "drought legacy",
+        "carbon sink",
+        "碳",
+        "碳水",
+        "光合",
+        "蒸腾",
+        "碳汇",
+        "水分利用"
+      ]
+    },
+    "T2": {
+      "line": "ecosystem-climate",
+      "name": "森林变化气候反馈",
+      "en": "Forest change climate feedback",
+      "keywords": [
+        "forest",
+        "deforestation",
+        "afforestation",
+        "albedo",
+        "biogeophysical",
+        "land cover change",
+        "tree mortality",
+        "dieback",
+        "森林",
+        "造林",
+        "反照率",
+        "植被反馈",
+        "林线"
+      ]
+    },
+    "T3": {
+      "line": "ecosystem-climate",
+      "name": "北极冻原碳水循环",
+      "en": "Arctic tundra carbon-water cycle",
+      "keywords": [
+        "arctic",
+        "tundra",
+        "permafrost",
+        "boreal",
+        "snow",
+        "active layer",
+        "北极",
+        "冻原",
+        "多年冻土",
+        "苔原",
+        "积雪"
+      ]
+    },
+    "T4": {
+      "line": "impact",
+      "name": "热应激健康风险预警",
+      "en": "Heat stress health risk and early warning",
+      "keywords": [
+        "heat stress",
+        "heatwave",
+        "wbgt",
+        "wet bulb",
+        "thermal comfort",
+        "mortality",
+        "morbidity",
+        "humidity",
+        "survivability",
+        "热应激",
+        "热浪",
+        "湿球",
+        "高温健康",
+        "热舒适"
+      ]
+    },
+    "T5": {
+      "line": "impact",
+      "name": "极端气候农业影响",
+      "en": "Extreme climate impacts on agriculture",
+      "keywords": [
+        "crop",
+        "yield",
+        "agriculture",
+        "maize",
+        "wheat",
+        "rice",
+        "soybean",
+        "food security",
+        "irrigation",
+        "作物",
+        "产量",
+        "农业",
+        "粮食安全",
+        "灌溉"
+      ]
+    },
+    "T6": {
+      "line": "impact",
+      "name": "地球工程水资源影响",
+      "en": "Geoengineering impacts on water resources",
+      "keywords": [
+        "geoengineering",
+        "solar radiation management",
+        "stratospheric aerosol",
+        "srm",
+        "sai",
+        "marine cloud",
+        "water availability",
+        "runoff",
+        "地球工程",
+        "太阳辐射管理",
+        "平流层",
+        "径流",
+        "水资源"
+      ]
+    },
+    "T7": {
+      "line": "mitigation",
+      "name": "南水北调气候效应",
+      "en": "South-to-North Water Diversion climate effects",
+      "keywords": [
+        "water diversion",
+        "south-to-north",
+        "inter-basin",
+        "canal",
+        "reservoir",
+        "precipitation recycling",
+        "调水",
+        "南水北调",
+        "跨流域",
+        "降水再循环"
+      ]
+    },
+    "T8": {
+      "line": "mitigation",
+      "name": "生态光伏气候效应",
+      "en": "Agrivoltaics and photovoltaic climate effects",
+      "keywords": [
+        "photovoltaic",
+        "solar panel",
+        "pv",
+        "agrivoltaic",
+        "renewable",
+        "land surface albedo",
+        "光伏",
+        "太阳能板",
+        "农光互补",
+        "可再生能源"
+      ]
+    },
+    "T9": {
+      "line": "mitigation",
+      "name": "自然方案与碳捕集",
+      "en": "Nature-based solutions and carbon capture",
+      "keywords": [
+        "nature-based",
+        "nbs",
+        "carbon capture",
+        "ccs",
+        "dac",
+        "bioenergy",
+        "beccs",
+        "afforestation carbon",
+        "blue carbon",
+        "自然方案",
+        "碳捕集",
+        "生物能源",
+        "蓝碳",
+        "造林固碳"
+      ]
+    },
+    "T0": {
+      "line": "unclassified",
+      "name": "未归类",
+      "en": "Unclassified",
+      "keywords": []
+    },
+    "M1": {
+      "line": "cross-cutting",
+      "name": "跨主题：模式、方法与数据",
+      "en": "Cross-cutting: models, methods, data",
+      "keywords": [
+        "community land model",
+        "cesm",
+        "ccsm",
+        "wrf",
+        "model description",
+        "parameterization",
+        "landsat",
+        "remote sensing",
+        "modis",
+        "reanalysis",
+        "era5",
+        "dataset",
+        "downscaling",
+        "data assimilation",
+        "machine learning",
+        "deep learning",
+        "neural network",
+        "模式",
+        "遥感",
+        "参数化",
+        "数据集",
+        "再分析",
+        "降尺度",
+        "同化",
+        "机器学习",
+        "深度学习"
+      ]
+    },
+    "S1": {
+      "line": "self",
+      "name": "自述事实（我们是谁、做过什么）",
+      "en": "Self-facts",
+      "keywords": []
+    }
+  }
+}

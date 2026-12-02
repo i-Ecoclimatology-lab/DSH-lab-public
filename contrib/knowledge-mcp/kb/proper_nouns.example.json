@@ -1,0 +1,10 @@
+{
+ "version": "0.1",
+ "note": "G7 专名闸词表示例（公开版）。own＝你自己确实在用的模式/数据；institutional＝只出现在单位条件里、不得升格为课题组专长的；other/competitor＝同领域他人的模型，出现在「我们」句里即判红。请复制为 proper_nouns.json 后按自己的情况填。",
+ "classes": {
+  "own": [],
+  "institutional": [],
+  "other": ["JULES", "ORCHIDEE", "Noah-MP", "CoLM", "E3SM", "MIROC", "HadGEM", "EC-Earth", "IPSL"],
+  "competitor": []
+ }
+}

@@ -1,0 +1,77 @@
+{
+ "name": "gates_g7",
+ "version": "0.2.0",
+ "owner": "负责人",
+ "purpose": "专名闸：检查文字里「我们／课题组」等自称句是否出现他人或单位层面的模型名（如 ORCHIDEE）。",
+ "source_bind": {
+  "path": "gates.py",
+  "sha256": "96904c1b586c61db1354231d48f8ba9c7fa8966909595c0f7e8bb3f3bfe0e4cf",
+  "entry": "gates.gate_g7"
+ },
+ "runtime": {
+  "interpreter": "python3",
+  "offline": true,
+  "timeout_seconds": 60
+ },
+ "io": {
+  "inputs": [
+   "--params JSON：text（待查文字）、lexicon（可选词表路径）"
+  ],
+  "outputs": [
+   "stdout JSON：ok, own_sentences, hits, violations_total, violations[{name,class,text}]"
+  ]
+ },
+ "reference": {
+  "cmd": "python3 tools/gates_g7/run.py --params '{\"text\": \"我们组长期使用 ORCHIDEE 做陆面模拟。\\n我们组的陆面模式是 CLM。\"}'",
+  "expect": {
+   "ok": false
+  },
+  "stdout_sha256": "63426d0c2263d804d85a06e380f429ba9e265fd05bd5e49196c631feb46dc37a"
+ },
+ "tolerance": {
+  "abs": 0.0001
+ },
+ "acceptance": [
+  {
+   "case": "determinism",
+   "check": "同一命令两次 stdout sha256 相同"
+  },
+  {
+   "case": "bad-input",
+   "check": "缺必填参数或参数非法时以非零退出"
+  }
+ ],
+ "provenance": {
+  "kind": "in-repo",
+  "ref": "research-agent/gates.py"
+ },
+ "limits": "验证范围：自称句内专名归属判定。不判断该模型是否真的适合该研究；词表外的模型名无法识别。",
+ "mcp": {
+  "serverName": "gates_g7",
+  "toolName": "gates_g7",
+  "description": "专名闸：检查文字里「我们／课题组」等自称句是否出现他人或单位层面的模型名（如 ORCHIDEE）。",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "待检查的段落（可多句）"
+    },
+    "lexicon": {
+     "type": "string",
+     "description": "专名词表路径，默认 research-agent/kb/proper_nouns.json"
+    }
+   },
+   "required": [
+    "text"
+   ]
+  },
+  "smokeParams": {
+   "text": "我们组长期使用 ORCHIDEE 做陆面模拟。\n我们组的陆面模式是 CLM。"
+  },
+  "argv": [
+   "python3",
+   "tools/gates_g7/run.py"
+  ]
+ }
+}
