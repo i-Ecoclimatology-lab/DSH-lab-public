@@ -306,7 +306,7 @@ def build(zotero: Path, out: Path, themes_path: Path = THEMES,
             "authors": it["creators"][:8],
             "journal": it["journal"],
             "year": (re.findall(r"\d{4}", it["date"]) or [""])[0],
-            "abstract": it["abstract"][:1200],
+            "abstract": it["abstract"][:4000],
             "evidence": ([f"doi:{it['doi']}"] if it["doi"] else []) + [f"zotero:{it['zotero_key']}"],
             "collections": it["collections"],
             "pdf": it.get("pdf"),
@@ -575,6 +575,92 @@ def backfill(kb: Path, limit: int | None = None, min_len: int = 400, sleep: floa
             "by_source": by_src, "oa_pdf_found": oa_urls}
 
 
+def _pdftotext(pdf: Path) -> str:
+    """优先用 poppler 的 pdftotext；没有就退回 pypdf。两者都没有就报错，不静默返回空串。"""
+    import subprocess as _sp
+    try:
+        r = _sp.run(["pdftotext", "-enc", "UTF-8", str(pdf), "-"],
+                    capture_output=True, timeout=120)
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.decode("utf-8", "ignore")
+    except FileNotFoundError:
+        pass
+    try:
+        import pypdf
+        reader = pypdf.PdfReader(str(pdf))
+        return "\n".join((pg.extract_text() or "") for pg in reader.pages)
+    except Exception as e:
+        raise SystemExit(f"无法抽取 PDF 文本（pdftotext 与 pypdf 都不可用）：{e}")
+
+
+def fulltext_cache_dir() -> Path:
+    d = REPO / "out" / "fulltext"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def entry_by_key(kb: Path, key: str) -> dict | None:
+    """按 paper:<KEY>、zotero:KEY、doi:… 或裸 DOI／KEY 找条目。"""
+    key = key.strip()
+    for f in sorted(Path(kb).glob("*.jsonl")):
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            e = json.loads(line)
+            if e.get("kind") != "paper":
+                continue
+            ev = e.get("evidence", [])
+            if (e["id"].endswith(":" + key) or f"zotero:{key}" in ev
+                    or f"doi:{key}" in ev or e["id"] == key):
+                return e
+    return None
+
+
+def fulltext(kb: Path, key: str, offset: int = 0, max_chars: int = 20000,
+             query: str = "", refresh: bool = False) -> dict:
+    """取一篇文献的 PDF 正文。带缓存；query 非空时按段落相关性返回命中段。
+    没有 PDF 时明确返回 no-pdf，并把摘要交回，绝不假装有全文。"""
+    e = entry_by_key(kb, key)
+    if e is None:
+        return {"ok": False, "reason": "entry-not-found", "key": key}
+    pdf = e.get("pdf")
+    base = {"id": e["id"], "title": e.get("title", ""), "doi": next(
+        (x[4:] for x in e.get("evidence", []) if str(x).startswith("doi:")), None)}
+    # 相对路径按仓库根解析：这样 fixture 与契约可以跨机器复现，输出里仍保留原始字符串
+    pdf_resolved = Path(pdf) if pdf and Path(pdf).is_absolute() else (REPO / pdf if pdf else None)
+    if not pdf or not pdf_resolved or not pdf_resolved.exists():
+        return {**base, "ok": False, "reason": "no-pdf",
+                "has_abstract": bool(e.get("abstract")),
+                "abstract": (e.get("abstract") or "")[:2000]}
+    cache = fulltext_cache_dir() / (e["id"].split(":", 1)[1] + ".txt")
+    if cache.exists() and not refresh:
+        text = cache.read_text(encoding="utf-8")
+        cached = True
+    else:
+        text = _pdftotext(pdf_resolved)
+        cache.write_text(text, encoding="utf-8")
+        cached = False
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    out = {**base, "ok": True, "chars": len(text), "cached": cached, "pdf": pdf}
+    if query.strip():
+        terms = [t for t in re.split(r"\s+", query.strip()) if t]
+        paras = [p.strip() for p in re.split(r"\n\s*\n", text) if len(p.strip()) > 60]
+        scored = []
+        for i, para in enumerate(paras):
+            score = sum(para.lower().count(t.lower()) for t in terms)
+            if score:
+                scored.append((score, i, para))
+        scored.sort(key=lambda x: (-x[0], x[1]))
+        picks = scored[:8]
+        out["matched"] = len(scored)
+        out["passages"] = [{"para": i, "score": s, "text": p[:1500]} for s, i, p in picks]
+        return out
+    out["offset"] = offset
+    out["text"] = text[offset:offset + max_chars]
+    out["truncated"] = offset + max_chars < len(text)
+    return out
+
+
 def gaps(kb: Path, min_papers: int = 20, min_insights: int = 3) -> dict:
     """各主题的覆盖体检：文献量与蒸馏量够不够，缺的那几个主题该补什么检索词。"""
     data = load_kb(kb)
@@ -761,6 +847,10 @@ def main(argv=None) -> int:
     p = sub.add_parser("normalize"); p.add_argument("--kb", default=str(DEFAULT_OUT))
     p = sub.add_parser("backfill"); p.add_argument("--kb", default=str(DEFAULT_OUT))
     p.add_argument("--limit", type=int); p.add_argument("--min-len", type=int, default=400)
+    p = sub.add_parser("fulltext"); p.add_argument("--kb", default=str(DEFAULT_OUT))
+    p.add_argument("--key", required=True); p.add_argument("--offset", type=int, default=0)
+    p.add_argument("--max-chars", type=int, default=20000); p.add_argument("--query", default="")
+    p.add_argument("--refresh", action="store_true")
     p = sub.add_parser("gaps"); p.add_argument("--kb", default=str(DEFAULT_OUT))
     p.add_argument("--min-papers", type=int, default=20); p.add_argument("--min-insights", type=int, default=3)
     p.add_argument("--out")
@@ -784,6 +874,9 @@ def main(argv=None) -> int:
         print(export_pack(Path(a.kb), a.theme, Path(a.out) if a.out else None, a.budget))
     elif a.cmd == "backfill":
         print(json.dumps(backfill(Path(a.kb), a.limit, a.min_len), ensure_ascii=False))
+    elif a.cmd == "fulltext":
+        print(json.dumps(fulltext(Path(a.kb), a.key, a.offset, a.max_chars, a.query, a.refresh),
+                         ensure_ascii=False))
     elif a.cmd == "gaps":
         g = gaps(Path(a.kb), a.min_papers, a.min_insights)
         lines = ["# 主题覆盖体检", "",
