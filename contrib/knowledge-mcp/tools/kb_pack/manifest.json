@@ -1,6 +1,6 @@
 {
  "name": "kb_pack",
- "version": "0.3.1",
+ "version": "0.3.2",
  "owner": "负责人",
  "purpose": "按主题导出可直接注入上下文的知识包：每条含结论、机理、适用条件、反例条件与证据。",
  "source_bind": {

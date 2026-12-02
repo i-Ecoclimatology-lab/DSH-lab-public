@@ -1,6 +1,6 @@
 {
  "name": "kb_gaps",
- "version": "0.3.1",
+ "version": "0.3.2",
  "owner": "负责人",
  "purpose": "各主题覆盖体检：文献量、有 DOI／摘要的条数、蒸馏条数，并给出「不足」主题的补文献建议词。",
  "source_bind": {

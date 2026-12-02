@@ -329,6 +329,14 @@ def load_lexicon(path: Path) -> dict:
     return out
 
 
+def _default_lexicon() -> Path:
+    """优先用本组词表 proper_nouns.json；没有就回落到公开示例 proper_nouns.example.json。
+    这样同一份代码在私有仓库与公开镜像里都能跑，公开版不会带上本组词表。"""
+    here = Path(__file__).resolve().parent / "kb"
+    own = here / "proper_nouns.json"
+    return own if own.exists() else here / "proper_nouns.example.json"
+
+
 def gate_g7(files, lexicon_path: Path, allow_extra: list[str] | None = None, show: int = 20) -> dict:
     lex = load_lexicon(lexicon_path)
     allow_extra = allow_extra or []

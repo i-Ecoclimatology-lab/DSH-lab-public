@@ -1,6 +1,6 @@
 {
  "name": "kb_query",
- "version": "0.3.1",
+ "version": "0.3.2",
  "owner": "负责人",
  "purpose": "在九主题知识库里做中英混检，返回命中的 insight／paper 条目与其证据指针。",
  "source_bind": {
