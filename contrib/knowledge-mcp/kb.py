@@ -95,9 +95,16 @@ def classify(text: str, themes: dict) -> str:
 
 # ---------- Zotero 抽取 ----------
 
-def zotero_items(sqlite_path: Path) -> list[dict]:
+def zotero_items(sqlite_path: Path, storage_roots: list[Path] | None = None) -> list[dict]:
     tmp = Path(tempfile.mkdtemp()) / "z.sqlite"
-    shutil.copy2(sqlite_path, tmp)          # 只读复制，绝不碰原库
+    # 连同 -wal／-shm 一起复制，否则 WAL 里未落盘的内容读不到（2026-12-02 实测：只拷主库会打不开）
+    for suffix in ("", "-wal", "-shm"):
+        src = Path(str(sqlite_path) + suffix)
+        if src.exists():
+            shutil.copy2(src, Path(str(tmp) + suffix))
+    roots = storage_roots or []
+    roots = [Path(sqlite_path).parent / "storage"] + list(roots) + [
+        Path.home() / "BaiduDisk" / "Zotero" / "storage"]
     con = sqlite3.connect(f"file:{tmp}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     item_cols = defaultdict(list)
@@ -124,6 +131,14 @@ def zotero_items(sqlite_path: Path) -> list[dict]:
         SELECT ic.itemID, c.lastName, c.firstName FROM itemCreators ic
         JOIN creators c ON c.creatorID=ic.creatorID ORDER BY ic.orderIndex"""):
         creators[r["itemID"]].append(f"{r['lastName']} {r['firstName'][:1]}".strip())
+    atts = defaultdict(list)
+    # storage:<文件名> 的实体在 storage/<附件条目 key>/<文件名>，所以要取附件自己的 key
+    for r in con.execute("""
+        SELECT ia.parentItemID AS pid, ia.contentType AS ctype, ia.path AS path, ai.key AS att_key
+        FROM itemAttachments ia JOIN items ai ON ai.itemID = ia.itemID
+        WHERE ia.parentItemID IS NOT NULL"""):
+        atts[r["pid"]].append((r["ctype"] or "", r["path"] or "", r["att_key"] or ""))
+
     tags = defaultdict(list)
     for r in con.execute("""
         SELECT it.itemID, t.name FROM itemTags it JOIN tags t ON t.tagID=it.tagID"""):
@@ -132,8 +147,23 @@ def zotero_items(sqlite_path: Path) -> list[dict]:
     for r in rows:
         if not (r["title"] or "").strip():
             continue
+        pdf = next((a for a in atts.get(r["itemID"], [])
+                    if a[0] == "application/pdf" or a[1].lower().endswith(".pdf")), None)
+        pdf_path = None
+        if pdf:
+            _ctype, path, att_key = pdf
+            if path.startswith("storage:"):
+                name = path.split(":", 1)[1]
+                for root in roots:
+                    cand = Path(root) / att_key / name
+                    if cand.exists():
+                        pdf_path = str(cand)
+                        break
+            elif Path(path).exists():
+                pdf_path = path
         out.append({
             "zotero_key": r["key"], "type": r["typeName"],
+            "pdf": pdf_path,
             "title": r["title"].strip(), "abstract": (r["abstract"] or "").strip(),
             "doi": clean_doi(r["doi"] or ""), "date": (r["date"] or "").strip(),
             "journal": (r["journal"] or "").strip(),
@@ -229,9 +259,40 @@ def write_manifest(kb: Path, meta: dict):
     Path(kb, "manifest.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def build(zotero: Path, out: Path, themes_path: Path = THEMES) -> dict:
+def _norm_title(t: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (t or "").lower())
+
+
+def dedupe_items(items: list[dict]) -> tuple[list[dict], list[dict]]:
+    """同 DOI（无 DOI 则同标题）视为重复：保留「有 PDF > 摘要更长」的那条，并把字段合并过去。
+    2026-12-02 实测：Zotero 里重建条目会产生同一 DOI 的两条记录（旧的无 PDF）。"""
+    groups = defaultdict(list)
+    for it in items:
+        key = f"doi:{it['doi']}" if it.get("doi") else f"title:{_norm_title(it['title'])}"
+        groups[key].append(it)
+    keep, dropped = [], []
+    for key, group in groups.items():
+        if len(group) == 1:
+            keep.append(group[0])
+            continue
+        group.sort(key=lambda x: (bool(x.get("pdf")), len(x.get("abstract") or "")), reverse=True)
+        winner = dict(group[0])
+        for other in group[1:]:
+            winner["abstract"] = max(winner.get("abstract") or "", other.get("abstract") or "",
+                                     key=len) if other.get("abstract") else winner.get("abstract")
+            winner["pdf"] = winner.get("pdf") or other.get("pdf")
+            winner["collections"] = sorted(set(winner.get("collections") or []) | set(other.get("collections") or []))
+            winner["doi"] = winner.get("doi") or other.get("doi")
+            dropped.append(other)
+        keep.append(winner)
+    return keep, dropped
+
+
+def build(zotero: Path, out: Path, themes_path: Path = THEMES,
+          storage_roots: list[Path] | None = None) -> dict:
     themes = load_themes(themes_path)
-    items = zotero_items(zotero)
+    items = zotero_items(zotero, storage_roots)
+    items, dupes = dedupe_items(items)
     buckets = defaultdict(list)
     for it in items:
         blob = " ".join([it["title"], it["abstract"][:600], " ".join(it["collections"]), " ".join(it["tags"])])
@@ -247,6 +308,7 @@ def build(zotero: Path, out: Path, themes_path: Path = THEMES) -> dict:
             "abstract": it["abstract"][:1200],
             "evidence": ([f"doi:{it['doi']}"] if it["doi"] else []) + [f"zotero:{it['zotero_key']}"],
             "collections": it["collections"],
+            "pdf": it.get("pdf"),
             "added": now(),
         }
         buckets[tid].append(e)
@@ -680,6 +742,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="领域知识库（九主题）")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("build"); p.add_argument("--zotero", required=True); p.add_argument("--out", default=str(DEFAULT_OUT))
+    p.add_argument("--storage", action="append", help="额外附件根目录（可重复）；默认同时试 sqlite 同级 storage 与 ~/BaiduDisk/Zotero/storage")
     p = sub.add_parser("import"); p.add_argument("--kb", default=str(DEFAULT_OUT)); p.add_argument("--file", required=True)
     p = sub.add_parser("query"); p.add_argument("--kb", default=str(DEFAULT_OUT)); p.add_argument("--q", required=True)
     p.add_argument("--theme"); p.add_argument("-n", type=int, default=8)
@@ -698,7 +761,8 @@ def main(argv=None) -> int:
     if a.cmd == "selftest":
         return selftest()
     if a.cmd == "build":
-        print(json.dumps(build(Path(a.zotero).expanduser(), Path(a.out)), ensure_ascii=False))
+        roots = [Path(x).expanduser() for x in (a.storage or [])]
+        print(json.dumps(build(Path(a.zotero).expanduser(), Path(a.out), storage_roots=roots), ensure_ascii=False))
     elif a.cmd == "import":
         print(json.dumps(import_entries(Path(a.kb), Path(a.file)), ensure_ascii=False))
     elif a.cmd == "query":
