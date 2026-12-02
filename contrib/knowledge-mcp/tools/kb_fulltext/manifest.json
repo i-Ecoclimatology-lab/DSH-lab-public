@@ -22,11 +22,11 @@
   ]
  },
  "reference": {
-  "cmd": "",
+  "cmd": "python3 tools/kb_fulltext/run.py --params '{\"key\": \"FTFIX01\", \"kb\": \"tools/_fixtures/kb-ft\", \"max_chars\": 400, \"refresh\": true}'",
   "expect": {
    "ok": true
   },
-  "stdout_sha256": ""
+  "stdout_sha256": "1da139ef7720066ac783507304c71956faaa28a4d9f9112ed6030ba6c6c0f4d1"
  },
  "tolerance": {
   "abs": 0.0001
